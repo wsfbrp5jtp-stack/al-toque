@@ -120,7 +120,7 @@ function StatusBanner({ business }: { business: BusinessRow }) {
     return (
       <div className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-emerald-100 px-3 py-2 text-sm text-emerald-900">
         <span>✓ Tu negocio está publicado en Al Toque.</span>
-        <Link href={`/restaurante/${business.id}`} className="shrink-0 font-bold underline">
+        <Link href={`/local?id=${encodeURIComponent(business.id)}`} className="shrink-0 font-bold underline">
           Ver
         </Link>
       </div>
