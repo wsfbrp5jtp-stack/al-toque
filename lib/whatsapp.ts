@@ -7,6 +7,9 @@ export interface OrderData {
   stores: CartStore[];
   subtotal: number;
   deliveryFee: number;
+  zoneFee: number; // envío del barrio
+  extraStops: number; // tiendas adicionales en el pedido
+  extraStopsFee: number; // recargo total por paradas adicionales
   total: number;
   customerName: string;
   zoneName: string;
@@ -51,7 +54,10 @@ export function buildOrderMessage(o: OrderData): string {
     lines.push("");
   });
   lines.push(`Subtotal: ${money(o.subtotal)}`);
-  lines.push(`Envío (${o.zoneName}): ${money(o.deliveryFee)}`);
+  lines.push(`Envío (${o.zoneName}): ${money(o.zoneFee)}`);
+  if (o.extraStops > 0) {
+    lines.push(`Paradas adicionales (${o.extraStops}): ${money(o.extraStopsFee)}`);
+  }
   lines.push(`*TOTAL: ${money(o.total)}*`);
   lines.push("");
   lines.push(`👤 *Cliente:* ${o.customerName}`);
