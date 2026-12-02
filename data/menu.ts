@@ -175,6 +175,8 @@ export const STORE_CONFIG = {
   shareText: "¡Pide comida a domicilio en Al Toque! 🛵",
   orderPrefix: "PED",
   firstOrderNumber: 100,
+  /** Recargo de envío por cada tienda adicional en un mismo pedido (parada extra de la moto). */
+  extraStopFee: 0.25,
   paymentMethods: [
     {
       id: "deuna",
