@@ -1,0 +1,287 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { db, friendlyError } from "@/lib/supabase";
+import {
+  alertsReady,
+  getAlertsPref,
+  playOrderSound,
+  setAlertsPref,
+  showOrderNotification,
+  unlockAlerts,
+} from "@/lib/orderAlerts";
+import { money } from "@/lib/utils";
+import { STORE_CONFIG } from "@/data/menu";
+import { Card, Notice, SecondaryButton, Spinner } from "@/components/ui";
+
+export interface StoreOrderItem {
+  name: string;
+  quantity: number;
+  price: number;
+}
+
+export interface StoreOrderRow {
+  id: number;
+  order_number: number;
+  business_id: string;
+  customer_name: string;
+  items: StoreOrderItem[];
+  subtotal: number;
+  status: "nuevo" | "recibido" | "listo";
+  created_at: string;
+}
+
+const POLL_MS = 8000; // revisa pedidos nuevos cada 8 segundos
+const RING_MS = 4000; // repite el timbre cada 4 segundos hasta que lo marquen
+
+/**
+ * Vigila los pedidos del negocio mientras el panel está abierto
+ * (en cualquier pestaña del panel) y hace sonar el timbre.
+ */
+export function useStoreOrders(businessId: string) {
+  const [orders, setOrders] = useState<StoreOrderRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [alertsOn, setAlertsOn] = useState(false);
+  const [needsTap, setNeedsTap] = useState(false);
+  const seen = useRef<Set<number> | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const since = new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString();
+      const rows = await db<StoreOrderRow[]>(
+        `store_orders?business_id=eq.${encodeURIComponent(businessId)}&created_at=gte.${since}&order=created_at.desc&limit=50&select=*`,
+      );
+      setOrders(rows);
+      setError(null);
+      // Pedidos que no habíamos visto: aviso del sistema
+      const fresh = rows.filter((r) => r.status === "nuevo" && seen.current && !seen.current.has(r.id));
+      if (fresh.length > 0) {
+        const o = fresh[0];
+        showOrderNotification(
+          `🛍️ ¡Pedido nuevo! #${STORE_CONFIG.orderPrefix}-${o.order_number}`,
+          `${o.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")} · ${money(Number(o.subtotal))}`,
+        );
+        if (alertsReady()) playOrderSound();
+      }
+      seen.current = new Set(rows.map((r) => r.id));
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [businessId]);
+
+  // Revisión periódica (y al volver a la pestaña)
+  useEffect(() => {
+    load();
+    const t = window.setInterval(load, POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [load]);
+
+  // Si ya las había activado antes, el primer toque en la pantalla las reactiva
+  useEffect(() => {
+    if (!getAlertsPref()) return;
+    setNeedsTap(true);
+    const onTap = async () => {
+      const ok = await unlockAlerts();
+      setAlertsOn(ok);
+      setNeedsTap(!ok);
+    };
+    window.addEventListener("pointerdown", onTap, { once: true });
+    return () => window.removeEventListener("pointerdown", onTap);
+  }, []);
+
+  const pending = orders.filter((o) => o.status === "nuevo").length;
+
+  // Timbre repetido mientras haya pedidos sin marcar como recibidos
+  useEffect(() => {
+    if (!alertsOn || pending === 0) return;
+    playOrderSound();
+    const t = window.setInterval(playOrderSound, RING_MS);
+    return () => window.clearInterval(t);
+  }, [alertsOn, pending]);
+
+  // Título de la pestaña parpadeando
+  useEffect(() => {
+    if (pending === 0) return;
+    const original = document.title;
+    let on = false;
+    const t = window.setInterval(() => {
+      on = !on;
+      document.title = on ? `(${pending}) ¡Pedido nuevo!` : original;
+    }, 1000);
+    return () => {
+      window.clearInterval(t);
+      document.title = original;
+    };
+  }, [pending]);
+
+  async function enableAlerts() {
+    const ok = await unlockAlerts();
+    setAlertsOn(ok);
+    setNeedsTap(false);
+    if (ok) playOrderSound();
+    return ok;
+  }
+
+  function disableAlerts() {
+    setAlertsPref(false);
+    setAlertsOn(false);
+    setNeedsTap(false);
+  }
+
+  async function setStatus(o: StoreOrderRow, status: StoreOrderRow["status"]) {
+    setOrders((list) => list.map((x) => (x.id === o.id ? { ...x, status } : x)));
+    try {
+      await db(`store_orders?id=eq.${o.id}`, { method: "PATCH", body: { status } });
+    } catch (e) {
+      setError(friendlyError(e));
+      load();
+    }
+  }
+
+  return { orders, loading, error, pending, alertsOn, needsTap, enableAlerts, disableAlerts, setStatus, reload: load };
+}
+
+export type StoreOrdersState = ReturnType<typeof useStoreOrders>;
+
+/** Aviso fijo arriba del panel cuando hay pedidos sin atender. */
+export function NewOrderBanner({ state, onOpen }: { state: StoreOrdersState; onOpen: () => void }) {
+  if (state.pending === 0) return null;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="mb-3 flex w-full animate-pulse items-center justify-between gap-2 rounded-xl bg-brand-cocoa px-4 py-3 text-left font-bold text-white shadow-float"
+    >
+      <span>
+        🔔 {state.pending === 1 ? "¡Tienes 1 pedido nuevo!" : `¡Tienes ${state.pending} pedidos nuevos!`}
+      </span>
+      <span className="shrink-0 underline">Ver</span>
+    </button>
+  );
+}
+
+export default function OrdersTab({ state }: { state: StoreOrdersState }) {
+  const { orders, loading, error, alertsOn, needsTap } = state;
+
+  return (
+    <div className="space-y-3">
+      <AlertsCard state={state} alertsOn={alertsOn} needsTap={needsTap} />
+
+      {error && <Notice tone="error">{error}</Notice>}
+
+      {loading && orders.length === 0 ? (
+        <div className="flex items-center justify-center gap-2 py-8 text-brand-ink/60">
+          <Spinner /> Buscando pedidos…
+        </div>
+      ) : orders.length === 0 ? (
+        <Card>
+          <p className="text-center text-brand-ink/60">Todavía no tienes pedidos. Cuando un cliente te pida algo, aparecerá aquí y sonará el timbre.</p>
+        </Card>
+      ) : (
+        orders.map((o) => <OrderCard key={o.id} order={o} onStatus={(s) => state.setStatus(o, s)} />)
+      )}
+    </div>
+  );
+}
+
+function AlertsCard({ state, alertsOn, needsTap }: { state: StoreOrdersState; alertsOn: boolean; needsTap: boolean }) {
+  if (alertsOn)
+    return (
+      <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-100 px-3 py-2 text-sm text-emerald-900">
+        <span>🔔 Alertas con sonido activadas. Deja esta página abierta.</span>
+        <button type="button" onClick={state.disableAlerts} className="shrink-0 font-bold underline">
+          Apagar
+        </button>
+      </div>
+    );
+  return (
+    <Card className="space-y-2 border-2 border-brand-cocoa">
+      <p className="font-bold text-brand-ink">
+        {needsTap ? "Toca el botón para volver a activar el sonido" : "Activa las alertas para que suene cuando te pidan algo"}
+      </p>
+      <p className="text-sm text-brand-ink/70">
+        El teléfono o la computadora sonará como un timbre cada vez que llegue un pedido, hasta que lo marques como recibido.
+        Deja esta página abierta y el volumen alto.
+      </p>
+      <button
+        type="button"
+        onClick={() => state.enableAlerts()}
+        className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand-cocoa font-bold text-white shadow-float active:scale-[0.99]"
+      >
+        🔔 Activar alertas con sonido
+      </button>
+    </Card>
+  );
+}
+
+function OrderCard({ order, onStatus }: { order: StoreOrderRow; onStatus: (s: StoreOrderRow["status"]) => void }) {
+  const time = new Date(order.created_at).toLocaleString("es-EC", {
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const isNew = order.status === "nuevo";
+  return (
+    <Card className={isNew ? "border-2 border-brand-cocoa" : ""}>
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <div>
+          <p className="font-display text-lg font-extrabold text-brand-ink">
+            #{STORE_CONFIG.orderPrefix}-{order.order_number}
+          </p>
+          <p className="text-sm text-brand-ink/60">
+            {order.customer_name || "Cliente"} · {time}
+          </p>
+        </div>
+        <StatusPill status={order.status} />
+      </div>
+      <ul className="mb-2 space-y-1 text-[15px]">
+        {order.items.map((i, k) => (
+          <li key={k} className="flex justify-between gap-2">
+            <span>
+              <b>{i.quantity}×</b> {i.name}
+            </span>
+            <span className="text-brand-ink/60">{money(Number(i.price) * Number(i.quantity))}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="mb-3 flex justify-between border-t border-brand-sand pt-2 font-bold">
+        <span>Total productos</span>
+        <span>{money(Number(order.subtotal))}</span>
+      </div>
+      {isNew && (
+        <button
+          type="button"
+          onClick={() => onStatus("recibido")}
+          className="flex h-12 w-full items-center justify-center rounded-full bg-brand-cocoa font-bold text-white active:scale-[0.99]"
+        >
+          ✓ Recibido, lo estoy preparando
+        </button>
+      )}
+      {order.status === "recibido" && (
+        <SecondaryButton className="w-full" onClick={() => onStatus("listo")}>
+          Listo para el motorizado
+        </SecondaryButton>
+      )}
+    </Card>
+  );
+}
+
+function StatusPill({ status }: { status: StoreOrderRow["status"] }) {
+  const map = {
+    nuevo: ["Nuevo", "bg-brand-cocoa text-white"],
+    recibido: ["Preparando", "bg-amber-100 text-amber-900"],
+    listo: ["Listo", "bg-emerald-100 text-emerald-900"],
+  } as const;
+  const [label, cls] = map[status];
+  return <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${cls}`}>{label}</span>;
+}
