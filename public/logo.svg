@@ -1,7 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 0 110 110" width="512" height="512" role="img" aria-label="Al Toque">
-  <path d="M18 22H82L86 104H14Z" fill="#C8955F"/>
-  <path d="M18 22L26 34H74L82 22" fill="#A97640"/>
-  <path d="M36 22V14a14 14 0 0 1 28 0v8" fill="none" stroke="#5C3B28" stroke-width="5" stroke-linecap="round"/>
-  <circle cx="50" cy="68" r="22" fill="#5C3B28"/>
-  <text x="50" y="77" text-anchor="middle" font-family="Outfit, 'Arial Rounded MT Bold', Arial, Helvetica, sans-serif" font-weight="800" font-size="26" letter-spacing="-1" fill="#FAF6F1">at</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Al Toque">
+  <!-- Líneas de velocidad -->
+  <g stroke="#F4A6AC" stroke-width="3" stroke-linecap="round">
+    <path d="M3 22h9" />
+    <path d="M6 29h7" />
+  </g>
+  <!-- Caja de reparto -->
+  <rect x="15" y="13" width="17" height="14" rx="3" fill="#E63946" />
+  <path d="M19 18h9" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" />
+  <!-- Asiento y cuerpo de la moto -->
+  <path d="M14 30h20" stroke="#E63946" stroke-width="5" stroke-linecap="round" />
+  <path d="M18 31c0 7 5 10 12 10h10l7-15" fill="none" stroke="#E63946" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Manubrio -->
+  <path d="M47 26l-3-7h-4" fill="none" stroke="#1D1D1F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Ruedas -->
+  <circle cx="17" cy="45" r="7.5" fill="#FFFFFF" stroke="#1D1D1F" stroke-width="4.5" />
+  <circle cx="50" cy="45" r="7.5" fill="#FFFFFF" stroke="#1D1D1F" stroke-width="4.5" />
+  <path d="M47 26l3 19" stroke="#E63946" stroke-width="4" stroke-linecap="round" />
 </svg>
