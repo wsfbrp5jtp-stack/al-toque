@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import type { BusinessRow } from "@/lib/data";
+import { kindInfo } from "@/data/menu";
+import KindIcon from "@/components/KindIcon";
 import { db, friendlyError } from "@/lib/supabase";
 import Toast from "@/components/Toast";
 import { Card, LoadingScreen, Notice, PageTop, SecondaryButton } from "@/components/ui";
@@ -95,8 +97,12 @@ export default function AdminPanel() {
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-display text-lg font-bold leading-tight">{b.name}</p>
+                  <p className="mt-0.5 flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-brand-cocoa">
+                    <KindIcon kind={kindInfo(b.kind).id} size={14} /> {kindInfo(b.kind).label}
+                  </p>
                   <p className="text-xs text-brand-ink/60">
-                    Registrado el {new Date(b.created_at).toLocaleDateString("es-EC")} · {b.dishes?.length ?? 0} platos ·{" "}
+                    Registrado el {new Date(b.created_at).toLocaleDateString("es-EC")} · {b.dishes?.length ?? 0}{" "}
+                    {kindInfo(b.kind).items} ·{" "}
                     {b.promotions?.length ?? 0} beneficios
                   </p>
                 </div>
@@ -131,7 +137,7 @@ export default function AdminPanel() {
                   href={`/negocio?id=${encodeURIComponent(b.id)}`}
                   className="flex h-11 items-center rounded-full bg-brand-sand px-4 text-sm font-bold text-brand-cocoa"
                 >
-                  Editar menú
+                  Editar productos
                 </Link>
               </div>
             </Card>
