@@ -1,6 +1,6 @@
 import type { Config } from "tailwindcss";
 
-// Paleta de la marca Al Toque (logo de la bolsa de papel kraft)
+// Paleta de la marca Al Toque (logo de la moto roja)
 const config: Config = {
   content: [
     "./app/**/*.{ts,tsx}",
@@ -11,12 +11,12 @@ const config: Config = {
     extend: {
       colors: {
         brand: {
-          cream: "#FAF6F1", // fondo
-          sand: "#F1E6D8", // fondos suaves
-          kraft: "#C8955F", // bolsa
-          kraftDark: "#A97640", // pliegue de la bolsa
-          cocoa: "#5C3B28", // color principal (textos y botones)
-          ink: "#2B1D14", // textos fuertes
+          cream: "#FFF8F8", // fondo
+          sand: "#FCE6E8", // fondos suaves
+          kraft: "#F4A6AC", // rosado de acento (líneas de velocidad)
+          kraftDark: "#C92A3A", // rojo oscuro
+          cocoa: "#E63946", // rojo principal (textos y botones)
+          ink: "#1D1D1F", // negro del logo
         },
       },
       fontFamily: {
@@ -24,8 +24,8 @@ const config: Config = {
         sans: ["var(--font-inter)", "system-ui", "sans-serif"],
       },
       boxShadow: {
-        card: "0 2px 10px rgba(92, 59, 40, 0.08)",
-        float: "0 10px 30px rgba(92, 59, 40, 0.30)",
+        card: "0 2px 10px rgba(29, 29, 31, 0.08)",
+        float: "0 10px 30px rgba(230, 57, 70, 0.35)",
       },
     },
   },
