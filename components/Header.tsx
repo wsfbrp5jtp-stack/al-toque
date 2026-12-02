@@ -32,9 +32,9 @@ export default function Header() {
         <Logo size={42} />
         <div className="leading-tight">
           <p className="font-display text-2xl font-extrabold tracking-tight text-brand-cocoa">
-            {STORE_CONFIG.name.toLowerCase()}
+            <span className="text-brand-ink">al</span> toque
           </p>
-          <p className="text-xs text-brand-cocoa/70">{STORE_CONFIG.slogan}</p>
+          <p className="text-xs text-brand-ink/60">{STORE_CONFIG.slogan}</p>
         </div>
       </div>
       <button
