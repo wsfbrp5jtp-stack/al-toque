@@ -20,6 +20,7 @@ create table if not exists public.profiles (
 create table if not exists public.businesses (
   id text primary key, -- se usa en la dirección: /restaurante/<id>
   owner_id uuid references auth.users (id) on delete set null,
+  kind text not null default 'restaurante' check (kind in ('restaurante', 'supermercado', 'licoreria', 'ferreteria')),
   name text not null,
   description text not null default '',
   image text not null default '',
@@ -34,6 +35,8 @@ create table if not exists public.businesses (
   created_at timestamptz not null default now()
 );
 create index if not exists businesses_owner_idx on public.businesses (owner_id);
+-- (para bases creadas antes de que existieran los tipos de negocio)
+alter table public.businesses add column if not exists kind text not null default 'restaurante';
 
 create table if not exists public.dishes (
   id uuid primary key default gen_random_uuid(),
@@ -90,6 +93,7 @@ returns trigger language plpgsql security definer set search_path = public as $$
 declare
   r text := coalesce(new.raw_user_meta_data ->> 'role', 'cliente');
   bname text := coalesce(nullif(trim(new.raw_user_meta_data ->> 'business_name'), ''), 'Mi negocio');
+  bkind text := coalesce(new.raw_user_meta_data ->> 'business_kind', 'restaurante');
   slug text;
 begin
   if r not in ('cliente', 'negocio') then
@@ -104,6 +108,10 @@ begin
     left(coalesce(new.raw_user_meta_data ->> 'phone', ''), 20)
   );
 
+  if bkind not in ('restaurante', 'supermercado', 'licoreria', 'ferreteria') then
+    bkind := 'restaurante';
+  end if;
+
   if r = 'negocio' then
     slug := trim(both '-' from regexp_replace(translate(lower(bname), 'áéíóúüñ', 'aeiouun'), '[^a-z0-9]+', '-', 'g'));
     if slug = '' then
@@ -112,8 +120,8 @@ begin
     if exists (select 1 from public.businesses where id = slug) then
       slug := slug || '-' || substr(replace(new.id::text, '-', ''), 1, 5);
     end if;
-    insert into public.businesses (id, owner_id, name, phone, contact_email, status)
-    values (slug, new.id, left(bname, 80), left(coalesce(new.raw_user_meta_data ->> 'phone', ''), 20), coalesce(new.email, ''), 'pendiente');
+    insert into public.businesses (id, owner_id, kind, name, phone, contact_email, status)
+    values (slug, new.id, bkind, left(bname, 80), left(coalesce(new.raw_user_meta_data ->> 'phone', ''), 20), coalesce(new.email, ''), 'pendiente');
   end if;
   return new;
 end $$;
