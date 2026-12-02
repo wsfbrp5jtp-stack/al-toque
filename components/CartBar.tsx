@@ -5,7 +5,7 @@ import { money } from "@/lib/utils";
 
 /** Botón flotante del carrito: muestra ítems y subtotal y abre el checkout. */
 export default function CartBar() {
-  const { totalItems, subtotal, openCheckout, isCheckoutOpen, restaurantName } = useCart();
+  const { totalItems, subtotal, openCheckout, isCheckoutOpen, stores } = useCart();
   if (totalItems === 0 || isCheckoutOpen) return null;
 
   return (
@@ -21,7 +21,9 @@ export default function CartBar() {
           </span>
           <span className="text-left leading-tight">
             <span className="block font-bold">Ver mi pedido</span>
-            <span className="block text-xs text-white/75">{restaurantName}</span>
+            <span className="block max-w-[11rem] truncate text-xs text-white/75">
+              {stores.length === 1 ? stores[0].storeName : `${stores.length} tiendas`}
+            </span>
           </span>
         </span>
         <span className="font-display text-lg font-extrabold">{money(subtotal)}</span>
