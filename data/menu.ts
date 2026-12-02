@@ -1,0 +1,341 @@
+/* =====================================================================
+ *  AL TOQUE · ARCHIVO CENTRAL DE DATOS
+ *  ---------------------------------------------------------------------
+ *  Aquí se edita TODO el contenido de la app sin tocar el diseño:
+ *    1. STORE_CONFIG    → nombre, logo, WhatsApp y métodos de pago
+ *    2. ADS_CONFIG      → anuncios y textos promocionales
+ *    3. DELIVERY_ZONES  → barrios y tarifa de envío
+ *    4. RESTAURANTS     → locales, horarios y menús
+ *
+ *  Imágenes: súbelas a la carpeta /public y escribe la ruta empezando
+ *  con "/" (ej. "/fotos/hamburguesa.jpg"). Si una imagen no existe o
+ *  se deja vacía (""), la app muestra un recuadro de reemplazo limpio.
+ * ===================================================================== */
+
+/* ------------------------------- TIPOS ------------------------------ */
+
+export type Category = "Hamburguesas" | "Pollo" | "Comida Típica" | "Bebidas";
+
+/** Categorías que aparecen como filtros en la pantalla de inicio. */
+export const CATEGORIES: ("Todos" | Category)[] = [
+  "Todos",
+  "Hamburguesas",
+  "Pollo",
+  "Comida Típica",
+  "Bebidas",
+];
+
+export interface PaymentMethod {
+  id: string;
+  name: string; // nombre visible (ej. "Deuna!")
+  bank: string; // banco o cooperativa
+  holder: string; // titular de la cuenta
+  accountLabel: string; // "Celular", "Cuenta de ahorros", etc.
+  account: string; // número de cuenta o celular
+  qrImage: string; // ruta del QR en /public
+}
+
+export interface Dish {
+  id: string;
+  name: string;
+  description: string;
+  price: number; // en dólares
+  category: Category;
+  image: string; // ruta en /public o "" para el recuadro de reemplazo
+}
+
+export interface Restaurant {
+  id: string; // se usa en la URL: /restaurante/<id>
+  name: string;
+  description: string;
+  image: string;
+  schedule: string; // texto visible del horario
+  openHour: string; // "HH:MM" en 24 h, para saber si está abierto
+  closeHour: string; // "HH:MM" en 24 h
+  deliveryTime: string; // ej. "25-35 min"
+  dishes: Dish[];
+}
+
+export interface DeliveryZone {
+  id: string;
+  name: string;
+  fee: number;
+}
+
+export interface Ad {
+  label: string; // "ANUNCIO" o "PROMO"
+  title: string;
+  text: string;
+  actionLabel?: string;
+  actionUrl?: string; // enlace opcional (web o wa.me)
+}
+
+/* ------------------------ 1. CONFIGURACIÓN GENERAL ------------------ */
+
+export const STORE_CONFIG = {
+  name: "Al Toque",
+  slogan: "Tu comida favorita, al toque.",
+  logo: "/logo.svg", // reemplázalo por "/logo.png" si subes el logo en PNG
+  /** WhatsApp central que recibe los pedidos (código de país sin "+"). */
+  whatsapp: "593967453583",
+  /** Texto que acompaña al enlace cuando alguien comparte la web. */
+  shareText: "¡Pide comida a domicilio en Al Toque! 🛵",
+  orderPrefix: "PED",
+  firstOrderNumber: 100,
+  paymentMethods: [
+    {
+      id: "deuna",
+      name: "Deuna!",
+      bank: "Banco Pichincha",
+      holder: "[NOMBRE DEL TITULAR]",
+      accountLabel: "Celular",
+      account: "0999999999",
+      qrImage: "/qr/deuna.png",
+    },
+    {
+      id: "ahorita",
+      name: "Ahorita!",
+      bank: "Banco de Loja",
+      holder: "[NOMBRE DEL TITULAR]",
+      accountLabel: "Celular",
+      account: "0999999999",
+      qrImage: "/qr/ahorita.png",
+    },
+    {
+      id: "coopmego",
+      name: "CoopMego",
+      bank: "Cooperativa CoopMego",
+      holder: "[NOMBRE DEL TITULAR]",
+      accountLabel: "Cuenta de ahorros",
+      account: "0000000000",
+      qrImage: "/qr/coopmego.png",
+    },
+  ] as PaymentMethod[],
+};
+
+/* --------------------------- 2. ANUNCIOS ---------------------------- */
+
+export const ADS_CONFIG = {
+  /** Banner grande en la parte superior del inicio. */
+  topBanner: {
+    label: "PROMO",
+    title: "Envío a $1 en el Centro",
+    text: "Todos los martes y jueves en tu primer pedido del día.",
+    actionLabel: "Ver locales",
+    actionUrl: "#locales",
+  } as Ad,
+
+  /** Cada cuántos locales aparece un anuncio intercalado. */
+  inlineEvery: 2,
+
+  /** Anuncios que se intercalan en el listado (se repiten en orden). */
+  inlineAds: [
+    {
+      label: "ANUNCIO",
+      title: "¿Tienes un restaurante?",
+      text: "Súmate a Al Toque y recibe pedidos por WhatsApp desde hoy.",
+      actionLabel: "Anuncia tu negocio aquí",
+      actionUrl:
+        "https://wa.me/593967453583?text=Hola%2C%20quiero%20anunciar%20mi%20negocio%20en%20Al%20Toque",
+    },
+    {
+      label: "PROMO",
+      title: "Combo de la semana",
+      text: "Hamburguesa + papas + cola por $5.50 en Burger Express.",
+      actionLabel: "Pedir ahora",
+      actionUrl: "/restaurante/burger-express",
+    },
+  ] as Ad[],
+
+  /** Aviso que se muestra dentro del carrito / checkout. */
+  checkoutPromo: {
+    label: "PROMO",
+    title: "Gana un postre gratis",
+    text: "Con pedidos desde $15 te regalamos un postre del día.",
+  } as Ad,
+
+  /** Texto que se agrega al final del mensaje de WhatsApp. */
+  whatsappFooter:
+    "🎁 ¡Gracias por pedir en Al Toque! Comparte nuestra web con tus amigos.",
+};
+
+/* -------------------- 3. TARIFAS DE ENVÍO POR BARRIO ---------------- */
+
+export const DELIVERY_ZONES: DeliveryZone[] = [
+  { id: "centro", name: "Centro", fee: 1.25 },
+  { id: "parque-central", name: "Parque Central", fee: 1.25 },
+  { id: "san-jose", name: "Barrio San José", fee: 1.5 },
+  { id: "la-merced", name: "Barrio La Merced", fee: 1.5 },
+  { id: "el-terminal", name: "Sector Terminal", fee: 1.5 },
+  { id: "las-palmas", name: "Las Palmas (zona alejada)", fee: 2.0 },
+  { id: "via-principal", name: "Vía Principal (zona alejada)", fee: 2.0 },
+];
+
+/* ---------------------- 4. RESTAURANTES Y MENÚS --------------------- */
+
+export const RESTAURANTS: Restaurant[] = [
+  {
+    id: "burger-express",
+    name: "Burger Express",
+    description: "Hamburguesas a la parrilla, papas y combos.",
+    image: "",
+    schedule: "Lun a Dom · 12:00 – 23:00",
+    openHour: "12:00",
+    closeHour: "23:00",
+    deliveryTime: "25-35 min",
+    dishes: [
+      {
+        id: "be-clasica",
+        name: "Hamburguesa Clásica",
+        description: "Carne de res 120 g, queso, lechuga, tomate y salsa de la casa.",
+        price: 3.5,
+        category: "Hamburguesas",
+        image: "",
+      },
+      {
+        id: "be-doble",
+        name: "Doble Queso",
+        description: "Doble carne, doble queso cheddar, cebolla caramelizada.",
+        price: 5.25,
+        category: "Hamburguesas",
+        image: "",
+      },
+      {
+        id: "be-bbq",
+        name: "Hamburguesa BBQ",
+        description: "Carne, tocino crocante, aros de cebolla y salsa BBQ.",
+        price: 4.75,
+        category: "Hamburguesas",
+        image: "",
+      },
+      {
+        id: "be-papas",
+        name: "Papas Fritas Grandes",
+        description: "Papas crocantes con sal de la casa.",
+        price: 1.75,
+        category: "Hamburguesas",
+        image: "",
+      },
+      {
+        id: "be-cola",
+        name: "Cola Personal",
+        description: "Botella de 500 ml bien fría.",
+        price: 1.0,
+        category: "Bebidas",
+        image: "",
+      },
+    ],
+  },
+  {
+    id: "pollos-don-pepe",
+    name: "Pollos Don Pepe",
+    description: "Pollo asado al carbón y broaster crujiente.",
+    image: "",
+    schedule: "Mar a Dom · 11:00 – 22:00",
+    openHour: "11:00",
+    closeHour: "22:00",
+    deliveryTime: "30-40 min",
+    dishes: [
+      {
+        id: "dp-cuarto",
+        name: "1/4 Pollo Asado",
+        description: "Con papas fritas, ensalada y ají de la casa.",
+        price: 3.75,
+        category: "Pollo",
+        image: "",
+      },
+      {
+        id: "dp-medio",
+        name: "1/2 Pollo Asado",
+        description: "Con papas fritas, arroz, ensalada y ají.",
+        price: 7.0,
+        category: "Pollo",
+        image: "",
+      },
+      {
+        id: "dp-broaster",
+        name: "Combo Broaster",
+        description: "2 presas de pollo broaster con papas y cola.",
+        price: 4.5,
+        category: "Pollo",
+        image: "",
+      },
+      {
+        id: "dp-alitas",
+        name: "Alitas BBQ (8 u.)",
+        description: "Alitas bañadas en salsa BBQ con papas.",
+        price: 5.5,
+        category: "Pollo",
+        image: "",
+      },
+      {
+        id: "dp-limonada",
+        name: "Limonada Natural",
+        description: "Vaso grande de limonada recién hecha.",
+        price: 1.25,
+        category: "Bebidas",
+        image: "",
+      },
+    ],
+  },
+  {
+    id: "la-sazon-de-casa",
+    name: "La Sazón de Casa",
+    description: "Comida típica ecuatoriana hecha como en casa.",
+    image: "",
+    schedule: "Lun a Sáb · 07:00 – 16:00",
+    openHour: "07:00",
+    closeHour: "16:00",
+    deliveryTime: "20-30 min",
+    dishes: [
+      {
+        id: "sc-encebollado",
+        name: "Encebollado",
+        description: "Caldo de albacora con yuca, cebolla curtida y chifles.",
+        price: 3.5,
+        category: "Comida Típica",
+        image: "",
+      },
+      {
+        id: "sc-seco",
+        name: "Seco de Pollo",
+        description: "Con arroz, maduro frito y ensalada.",
+        price: 4.0,
+        category: "Comida Típica",
+        image: "",
+      },
+      {
+        id: "sc-bolon",
+        name: "Bolón Mixto",
+        description: "Bolón de verde con queso y chicharrón, con huevo frito.",
+        price: 2.75,
+        category: "Comida Típica",
+        image: "",
+      },
+      {
+        id: "sc-fritada",
+        name: "Fritada",
+        description: "Fritada de chancho con mote, maduro y tostado.",
+        price: 5.0,
+        category: "Comida Típica",
+        image: "",
+      },
+      {
+        id: "sc-morocho",
+        name: "Morocho",
+        description: "Bebida caliente de maíz con leche y canela.",
+        price: 1.25,
+        category: "Bebidas",
+        image: "",
+      },
+      {
+        id: "sc-jugo",
+        name: "Jugo Natural",
+        description: "Mora, naranjilla o maracuyá.",
+        price: 1.5,
+        category: "Bebidas",
+        image: "",
+      },
+    ],
+  },
+];
