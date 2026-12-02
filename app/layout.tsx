@@ -13,7 +13,9 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 export const metadata: Metadata = {
   title: `${STORE_CONFIG.name} · Comida a domicilio`,
   description: STORE_CONFIG.slogan,
-  icons: { icon: STORE_CONFIG.logo },
+  icons: { icon: STORE_CONFIG.logo, apple: "/icon-192.png" },
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: STORE_CONFIG.name, statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
