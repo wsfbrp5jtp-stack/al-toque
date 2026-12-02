@@ -86,19 +86,19 @@ export default function CheckoutSheet() {
     if (supabaseEnabled) {
       try {
         const n = await rpc<number>("create_order", {
-          p_business_id: cart.restaurantId,
+          // Si el pedido es de una sola tienda se guarda con ella; si son varias, sin tienda
+          p_business_id: cart.stores.length === 1 ? cart.stores[0].storeId : null,
           p_customer_name: name.trim(),
           p_total: total,
         });
-        orderNumber = `#${STORE_CONFIG.orderPrefix}-${n}`;
+        if (typeof n === "number" && n > 0) orderNumber = `#${STORE_CONFIG.orderPrefix}-${n}`;
       } catch {
         /* sin conexión con la base: se usa el número local */
       }
     }
     const message = buildOrderMessage({
       orderNumber: orderNumber || nextOrderNumber(),
-      restaurantName: cart.restaurantName ?? "",
-      items: cart.items,
+      stores: cart.stores,
       subtotal: cart.subtotal,
       deliveryFee,
       total,
@@ -138,7 +138,9 @@ export default function CheckoutSheet() {
         <div className="flex items-center justify-between border-b border-brand-sand px-4 py-3">
           <div>
             <p className="font-display text-xl font-extrabold">Tu pedido</p>
-            <p className="text-xs text-brand-ink/65">{cart.restaurantName}</p>
+            <p className="text-xs text-brand-ink/65">
+              {cart.stores.length === 1 ? cart.stores[0].storeName : `${cart.stores.length} tiendas en un solo pedido`}
+            </p>
           </div>
           <button
             type="button"
@@ -153,31 +155,49 @@ export default function CheckoutSheet() {
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
-          {/* Resumen de productos */}
-          <ul className="space-y-2">
-            {cart.items.map((item) => (
-              <li key={item.dishId} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-card">
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold leading-tight">{item.name}</p>
-                  <p className="text-sm text-brand-cocoa">{money(item.price * item.quantity)}</p>
-                  <button
-                    type="button"
-                    onClick={() => cart.removeItem(item.dishId)}
-                    className="mt-1 text-xs font-semibold text-red-700 underline"
-                  >
-                    Quitar
-                  </button>
+          {/* Resumen de productos, agrupados por tienda */}
+          {cart.stores.map((store) => (
+            <section key={store.storeId} aria-label={store.storeName}>
+              {cart.stores.length > 1 && (
+                <div className="mb-2 flex items-baseline justify-between gap-2">
+                  <h3 className="font-display text-base font-bold">{store.storeName}</h3>
+                  <span className="text-sm font-semibold text-brand-ink/60">{money(store.subtotal)}</span>
                 </div>
-                <QtyControl
-                  size="sm"
-                  label={item.name}
-                  quantity={item.quantity}
-                  onDecrease={() => cart.setQuantity(item.dishId, item.quantity - 1)}
-                  onIncrease={() => cart.setQuantity(item.dishId, item.quantity + 1)}
-                />
-              </li>
-            ))}
-          </ul>
+              )}
+              <ul className="space-y-2">
+                {store.items.map((item) => (
+                  <li key={item.key} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-card">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold leading-tight">{item.name}</p>
+                      <p className="text-sm text-brand-cocoa">{money(item.price * item.quantity)}</p>
+                      <button
+                        type="button"
+                        onClick={() => cart.removeItem(item.key)}
+                        className="mt-1 text-xs font-semibold text-red-700 underline"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                    <QtyControl
+                      size="sm"
+                      label={item.name}
+                      quantity={item.quantity}
+                      onDecrease={() => cart.setQuantity(item.key, item.quantity - 1)}
+                      onIncrease={() => cart.setQuantity(item.key, item.quantity + 1)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+
+          <Link
+            href="/"
+            onClick={cart.closeCheckout}
+            className="flex h-12 items-center justify-center rounded-2xl border-2 border-dashed border-brand-kraft text-sm font-bold text-brand-cocoa"
+          >
+            + Agregar productos de otra tienda
+          </Link>
 
           <AdCard ad={ADS_CONFIG.checkoutPromo} variant="compact" />
 
