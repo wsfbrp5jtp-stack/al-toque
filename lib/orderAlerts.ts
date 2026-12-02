@@ -4,6 +4,8 @@
  * algo en la página, por eso el panel tiene el botón "Activar alertas".
  */
 
+import { callFunction, db } from "@/lib/supabase";
+
 const PREF_KEY = "altoque-alertas";
 
 let ctx: AudioContext | null = null;
@@ -33,11 +35,7 @@ export async function unlockAlerts(): Promise<boolean> {
       /* algunos navegadores no lo permiten: igual suena */
     }
   }
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      /* sin service worker: igual suena */
-    });
-  }
+  registerWorker();
   setAlertsPref(true);
   return Boolean(c && c.state === "running");
 }
@@ -117,4 +115,96 @@ export function showOrderNotification(title: string, body: string) {
   } catch {
     /* Android Chrome solo permite avisos desde un service worker: queda el sonido */
   }
+}
+
+/* --------------------- Notificaciones push (página cerrada) --------------------- */
+
+export type PushStatus = "activo" | "bloqueado" | "no-soportado" | "iphone-instalar" | "error";
+
+function registerWorker() {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
+  return navigator.serviceWorker.register("/sw.js").catch(() => null);
+}
+
+function base64ToBytes(b64: string): ArrayBuffer {
+  const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  const buf = new ArrayBuffer(raw.length);
+  const view = new Uint8Array(buf);
+  for (let i = 0; i < raw.length; i++) view[i] = raw.charCodeAt(i);
+  return buf;
+}
+
+function isIos() {
+  return /iphone|ipad|ipod/i.test(navigator.userAgent);
+}
+
+function isInstalled() {
+  return window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+}
+
+/**
+ * Registra este teléfono/computadora para recibir los pedidos del negocio
+ * aunque la página esté cerrada. Llamarlo después de que la persona tocó "Activar".
+ */
+export async function subscribePush(businessId: string): Promise<PushStatus> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+    return isIos() && !isInstalled() ? "iphone-instalar" : "no-soportado";
+  }
+  if (typeof Notification === "undefined") return "no-soportado";
+  if (Notification.permission === "default") {
+    try {
+      await Notification.requestPermission();
+    } catch {
+      /* sigue abajo */
+    }
+  }
+  if (Notification.permission !== "granted") return "bloqueado";
+  try {
+    await registerWorker();
+    const reg = await navigator.serviceWorker.ready;
+    const { publicKey } = await callFunction<{ publicKey: string }>("pedido-push");
+    let sub = await reg.pushManager.getSubscription();
+    const key = base64ToBytes(publicKey);
+    // Si la suscripción vieja es de otra clave, se renueva
+    const current = sub?.options?.applicationServerKey;
+    if (sub && current && new Uint8Array(current).toString() !== new Uint8Array(key).toString()) {
+      await sub.unsubscribe();
+      sub = null;
+    }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const j = sub.toJSON();
+    await db("push_subscriptions?on_conflict=endpoint", {
+      method: "POST",
+      body: { business_id: businessId, endpoint: j.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth },
+      headersExtra: { Prefer: "resolution=merge-duplicates" },
+    });
+    return "activo";
+  } catch (e) {
+    console.error("push", e);
+    return "error";
+  }
+}
+
+/** Deja de recibir notificaciones en este teléfono. */
+export async function unsubscribePush() {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    const sub = await reg?.pushManager.getSubscription();
+    if (!sub) return;
+    await db(`push_subscriptions?endpoint=eq.${encodeURIComponent(sub.endpoint)}`, { method: "DELETE" }).catch(() => null);
+    await sub.unsubscribe();
+  } catch {
+    /* nada que hacer */
+  }
+}
+
+/** Estado actual sin pedir permisos (para mostrarlo al abrir el panel). */
+export function pushPermission(): NotificationPermission | "no-soportado" {
+  if (typeof Notification === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) return "no-soportado";
+  return Notification.permission;
+}
+
+export function needsIphoneInstall() {
+  return isIos() && !isInstalled();
 }
