@@ -82,7 +82,7 @@ export interface Ad {
 
 export const STORE_CONFIG = {
   name: "Al Toque",
-  slogan: "Tu comida favorita, al toque.",
+  slogan: "Al toque a tu casa.",
   logo: "/logo.svg", // reemplázalo por "/logo.png" si subes el logo en PNG
   /** WhatsApp central que recibe los pedidos (código de país sin "+"). */
   whatsapp: "593967453583",
