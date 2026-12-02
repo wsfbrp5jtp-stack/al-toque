@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Outfit } from "next/font/google";
 import "./globals.css";
 import { CartProvider } from "@/context/CartContext";
+import { AuthProvider } from "@/context/AuthContext";
 import CartBar from "@/components/CartBar";
 import CheckoutSheet from "@/components/CheckoutSheet";
 import { STORE_CONFIG } from "@/data/menu";
@@ -25,11 +26,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="es" className={`${outfit.variable} ${inter.variable}`}>
       <body className="font-sans">
-        <CartProvider>
-          <div className="mx-auto min-h-screen max-w-md bg-brand-cream pb-28">{children}</div>
-          <CartBar />
-          <CheckoutSheet />
-        </CartProvider>
+        <AuthProvider>
+          <CartProvider>
+            <div className="mx-auto min-h-screen max-w-md bg-brand-cream pb-28">{children}</div>
+            <CartBar />
+            <CheckoutSheet />
+          </CartProvider>
+        </AuthProvider>
       </body>
     </html>
   );
