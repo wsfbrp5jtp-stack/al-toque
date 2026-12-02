@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { RESTAURANTS, type Category, type Restaurant } from "@/data/menu";
+import { RESTAURANTS, kindInfo, type BusinessKind, type Restaurant } from "@/data/menu";
 import { db, supabaseEnabled } from "@/lib/supabase";
 
 /* ------------------------- Filas de la base de datos -------------------- */
@@ -9,6 +9,7 @@ import { db, supabaseEnabled } from "@/lib/supabase";
 export interface BusinessRow {
   id: string;
   owner_id: string | null;
+  kind: BusinessKind;
   name: string;
   description: string;
   image: string;
@@ -55,11 +56,12 @@ export function toRestaurant(b: BusinessRow): Restaurant {
       name: d.name,
       description: d.description,
       price: Number(d.price),
-      category: d.category as Category,
+      category: d.category,
       image: d.image,
     }));
   return {
     id: b.id,
+    kind: kindInfo(b.kind).id,
     name: b.name,
     description: b.description,
     image: b.image,
