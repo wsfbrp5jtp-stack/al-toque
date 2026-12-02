@@ -61,8 +61,35 @@ export default function RestaurantView({ restaurant }: { restaurant: Restaurant 
         </div>
       </section>
 
+      {/* Beneficios del local */}
+      {restaurant.promotions && restaurant.promotions.length > 0 && (
+        <section className="px-4 pt-5" aria-label="Beneficios">
+          <ul className="space-y-2">
+            {restaurant.promotions.map((p) => (
+              <li key={p.id} className="flex gap-3 rounded-2xl border-2 border-dashed border-brand-kraft bg-white p-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-cocoa text-white" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <rect x="3" y="9" width="18" height="12" rx="2" stroke="currentColor" strokeWidth="2" />
+                    <path d="M12 9v12M3 13h18M12 9C10 5 6.5 5 6.5 7.2S10 9 12 9Zm0 0c2-4 5.5-4 5.5-1.8S14 9 12 9Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                  </svg>
+                </span>
+                <span>
+                  <span className="block font-bold leading-tight text-brand-ink">{p.title}</span>
+                  {p.description && <span className="block text-sm text-brand-ink/65">{p.description}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* Menú */}
       <section className="space-y-6 px-4 pb-6 pt-6">
+        {groups.length === 0 && (
+          <p className="rounded-2xl bg-white p-4 text-sm text-brand-ink/70 shadow-card">
+            Este local todavía está preparando su menú.
+          </p>
+        )}
         {groups.map((group) => (
           <div key={group.category}>
             <h2 className="mb-3 font-display text-lg font-bold">{group.category}</h2>
