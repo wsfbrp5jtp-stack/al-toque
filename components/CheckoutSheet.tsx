@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { ADS_CONFIG, DELIVERY_ZONES, STORE_CONFIG } from "@/data/menu";
 import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
+import { rpc, supabaseEnabled } from "@/lib/supabase";
+import Link from "next/link";
 import { money } from "@/lib/utils";
 import { copyText } from "@/lib/clipboard";
 import { buildOrderMessage, nextOrderNumber, whatsappUrl } from "@/lib/whatsapp";
@@ -17,7 +20,9 @@ type Errors = Partial<Record<"name" | "zone" | "address" | "cash" | "bank", stri
 /** Carrito + formulario de checkout en una hoja que sube desde abajo. */
 export default function CheckoutSheet() {
   const cart = useCart();
+  const auth = useAuth();
   const [name, setName] = useState("");
+  const [sending, setSending] = useState(false);
   const [zoneId, setZoneId] = useState("");
   const [address, setAddress] = useState("");
   const [reference, setReference] = useState("");
@@ -34,6 +39,12 @@ export default function CheckoutSheet() {
   const bank = STORE_CONFIG.paymentMethods.find((b) => b.id === bankId);
   const cashNumber = Number(cash.replace(",", "."));
   const change = cash && !Number.isNaN(cashNumber) ? cashNumber - total : null;
+
+  // Si el cliente inició sesión, su nombre se llena solo
+  useEffect(() => {
+    if (auth.profile?.full_name && !name) setName(auth.profile.full_name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auth.profile?.full_name]);
 
   // Bloquea el scroll de fondo mientras la hoja está abierta
   useEffect(() => {
@@ -60,15 +71,32 @@ export default function CheckoutSheet() {
     return e;
   }
 
-  function sendOrder() {
+  async function sendOrder() {
     const e = validate();
     setErrors(e);
     if (Object.keys(e).length > 0) {
       setToast("Revisa los campos marcados");
       return;
     }
+    if (sending) return;
+    setSending(true);
+    // Se abre la pestaña de inmediato (si no, el celular la bloquea) y luego se completa
+    const win = window.open("", "_blank");
+    let orderNumber = "";
+    if (supabaseEnabled) {
+      try {
+        const n = await rpc<number>("create_order", {
+          p_business_id: cart.restaurantId,
+          p_customer_name: name.trim(),
+          p_total: total,
+        });
+        orderNumber = `#${STORE_CONFIG.orderPrefix}-${n}`;
+      } catch {
+        /* sin conexión con la base: se usa el número local */
+      }
+    }
     const message = buildOrderMessage({
-      orderNumber: nextOrderNumber(),
+      orderNumber: orderNumber || nextOrderNumber(),
       restaurantName: cart.restaurantName ?? "",
       items: cart.items,
       subtotal: cart.subtotal,
@@ -83,8 +111,9 @@ export default function CheckoutSheet() {
       bank: payment === "transferencia" ? bank : undefined,
     });
     const url = whatsappUrl(message);
-    const win = window.open(url, "_blank");
-    if (!win) window.location.href = url;
+    if (win) win.location.href = url;
+    else window.location.href = url;
+    setSending(false);
     cart.clearCart();
     cart.closeCheckout();
     setToast("¡Pedido enviado por WhatsApp!");
@@ -306,10 +335,19 @@ export default function CheckoutSheet() {
             <Row label={zone ? `Envío (${zone.name})` : "Envío"} value={zone ? money(deliveryFee) : "Elige tu barrio"} />
             <Row label="Total" value={money(total)} strong />
           </div>
+          {supabaseEnabled && auth.ready && !auth.session && (
+            <p className="mt-2 text-center text-xs text-brand-ink/65">
+              <Link href="/entrar" onClick={cart.closeCheckout} className="font-bold text-brand-cocoa underline">
+                Inicia sesión
+              </Link>{" "}
+              para sumar este pedido al ranking del mes y ganar premios.
+            </p>
+          )}
           <button
             type="button"
             onClick={sendOrder}
-            className="mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#1FA855] font-bold text-white shadow-float active:scale-[0.99]"
+            disabled={sending}
+            className="mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#1FA855] font-bold text-white shadow-float active:scale-[0.99] disabled:opacity-70"
           >
             <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.2.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.1 5.1 0 0 0 1.1 2.7 11.7 11.7 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z" />
