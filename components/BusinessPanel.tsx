@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { CATEGORIES } from "@/data/menu";
+import { BUSINESS_KINDS, kindInfo, type BusinessKindInfo } from "@/data/menu";
 import { useAuth } from "@/context/AuthContext";
 import { useBusiness, type BusinessRow, type DishRow, type PromotionRow } from "@/lib/data";
 import { db, friendlyError, uploadImage } from "@/lib/supabase";
@@ -23,7 +23,8 @@ import {
 } from "@/components/ui";
 
 type Tab = "local" | "menu" | "beneficios";
-const DISH_CATEGORIES = CATEGORIES.filter((c) => c !== "Todos");
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const OTHER = "__otra__";
 
 export default function BusinessPanel() {
   const auth = useAuth();
@@ -70,7 +71,7 @@ export default function BusinessPanel() {
         <div className="grid grid-cols-3 rounded-full bg-brand-sand p-1" role="tablist">
           {(
             [
-              ["menu", "Menú y precios"],
+              ["menu", kindInfo(business.kind).menuTitle],
               ["beneficios", "Beneficios"],
               ["local", "Mi local"],
             ] as [Tab, string][]
@@ -105,7 +106,7 @@ function NeedLogin() {
     <main className="page-enter px-4 pb-8 pt-4">
       <PageTop title="Mi negocio" />
       <Card className="space-y-3">
-        <p className="text-brand-ink/75">Inicia sesión con tu cuenta de negocio para editar tu menú.</p>
+        <p className="text-brand-ink/75">Inicia sesión con tu cuenta de negocio para editar tus productos y precios.</p>
         <Link href="/entrar" className="flex h-12 items-center justify-center rounded-full bg-brand-cocoa font-bold text-white">
           Iniciar sesión
         </Link>
@@ -133,7 +134,7 @@ function StatusBanner({ business }: { business: BusinessRow }) {
   return (
     <div className="mb-3">
       <Notice tone="warn">
-        Tu negocio está <b>en revisión</b>. Ya puedes armar tu menú: aparecerá en la app cuando lo aprobemos.
+        Tu negocio está <b>en revisión</b>. Ya puedes cargar tus productos y precios: aparecerá en la app cuando lo aprobemos.
       </Notice>
     </div>
   );
@@ -151,11 +152,13 @@ function MenuTab({
   notify: (m: string) => void;
 }) {
   const [editing, setEditing] = useState<DishRow | "new" | null>(null);
+  const kind = kindInfo(business.kind);
   const dishes = [...(business.dishes ?? [])].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name));
 
   if (editing)
     return (
       <DishForm
+        kind={kind}
         businessId={business.id}
         dish={editing === "new" ? null : editing}
         nextSort={(dishes.length ? dishes[dishes.length - 1].sort : 0) + 10}
@@ -171,14 +174,14 @@ function MenuTab({
   return (
     <div className="space-y-3">
       <PrimaryButton type="button" onClick={() => setEditing("new")}>
-        + Agregar plato
+        + Agregar {kind.item}
       </PrimaryButton>
 
-      {dishes.length === 0 && <Notice>Todavía no tienes platos. Agrega el primero.</Notice>}
+      {dishes.length === 0 && <Notice>Todavía no tienes {kind.items}. Agrega el primero.</Notice>}
 
       <ul className="space-y-3">
         {dishes.map((d) => (
-          <DishRowItem key={d.id} dish={d} onEdit={() => setEditing(d)} reload={reload} notify={notify} />
+          <DishRowItem key={d.id} kind={kind} dish={d} onEdit={() => setEditing(d)} reload={reload} notify={notify} />
         ))}
       </ul>
     </div>
@@ -186,11 +189,13 @@ function MenuTab({
 }
 
 function DishRowItem({
+  kind,
   dish,
   onEdit,
   reload,
   notify,
 }: {
+  kind: BusinessKindInfo;
   dish: DishRow;
   onEdit: () => void;
   reload: () => Promise<void>;
@@ -220,7 +225,7 @@ function DishRowItem({
     setBusy(true);
     try {
       await db(`dishes?id=eq.${dish.id}`, { method: "PATCH", body: { available: !dish.available } });
-      notify(dish.available ? "Plato ocultado" : "Plato disponible");
+      notify(dish.available ? `${cap(kind.item)} ocultado` : `${cap(kind.item)} disponible`);
       await reload();
     } catch (e) {
       notify(friendlyError(e));
@@ -233,7 +238,7 @@ function DishRowItem({
     setBusy(true);
     try {
       await db(`dishes?id=eq.${dish.id}`, { method: "DELETE" });
-      notify("Plato eliminado");
+      notify(`${cap(kind.item)} eliminado`);
       await reload();
     } catch (e) {
       notify(friendlyError(e));
@@ -306,12 +311,14 @@ function DishRowItem({
 }
 
 function DishForm({
+  kind,
   businessId,
   dish,
   nextSort,
   onCancel,
   onSaved,
 }: {
+  kind: BusinessKindInfo;
   businessId: string;
   dish: DishRow | null;
   nextSort: number;
@@ -321,7 +328,10 @@ function DishForm({
   const [name, setName] = useState(dish?.name ?? "");
   const [description, setDescription] = useState(dish?.description ?? "");
   const [price, setPrice] = useState(dish ? Number(dish.price).toFixed(2) : "");
-  const [category, setCategory] = useState(dish?.category ?? DISH_CATEGORIES[0]);
+  const initialCategory = dish?.category ?? kind.categories[0];
+  const known = kind.categories.includes(initialCategory);
+  const [category, setCategory] = useState(known ? initialCategory : OTHER);
+  const [customCategory, setCustomCategory] = useState(known ? "" : initialCategory);
   const [image, setImage] = useState(dish?.image ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -329,15 +339,17 @@ function DishForm({
   async function submit(e: FormEvent) {
     e.preventDefault();
     const value = Number(price.replace(",", "."));
-    if (name.trim().length < 2) return setError("Escribe el nombre del plato.");
+    if (name.trim().length < 2) return setError(`Escribe el nombre del ${kind.item}.`);
     if (!price || Number.isNaN(value) || value < 0) return setError("Escribe un precio válido.");
+    const finalCategory = category === OTHER ? customCategory.trim() : category;
+    if (finalCategory.length < 2) return setError("Escribe el nombre de la categoría.");
     setBusy(true);
     setError(null);
-    const body = { name: name.trim(), description: description.trim(), price: value, category, image };
+    const body = { name: name.trim(), description: description.trim(), price: value, category: finalCategory, image };
     try {
       if (dish) await db(`dishes?id=eq.${dish.id}`, { method: "PATCH", body });
       else await db("dishes", { method: "POST", body: { ...body, business_id: businessId, sort: nextSort } });
-      await onSaved(dish ? "Plato actualizado" : "Plato agregado");
+      await onSaved(dish ? `${cap(kind.item)} actualizado` : `${cap(kind.item)} agregado`);
     } catch (err) {
       setError(friendlyError(err));
       setBusy(false);
@@ -346,14 +358,14 @@ function DishForm({
 
   return (
     <Card>
-      <h2 className="mb-3 font-display text-lg font-bold">{dish ? "Editar plato" : "Nuevo plato"}</h2>
+      <h2 className="mb-3 font-display text-lg font-bold">{dish ? `Editar ${kind.item}` : `Nuevo ${kind.item}`}</h2>
       <form onSubmit={submit} className="space-y-4" noValidate>
-        <ImagePicker businessId={businessId} value={image} onChange={setImage} label="Foto del plato" />
+        <ImagePicker businessId={businessId} value={image} onChange={setImage} label={`Foto del ${kind.item}`} />
         <Field label="Nombre">
-          <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Hamburguesa doble" />
+          <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder={kind.itemExample} />
         </Field>
-        <Field label="Descripción" hint="Ingredientes o tamaño. Corto y claro.">
-          <TextArea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Doble carne, queso cheddar y tocino." />
+        <Field label="Descripción" hint={kind.id === "restaurante" ? "Ingredientes o tamaño. Corto y claro." : "Marca, tamaño o presentación. Corto y claro."}>
+          <TextArea value={description} onChange={(e) => setDescription(e.target.value)} placeholder={kind.itemDetail} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Precio ($)">
@@ -361,14 +373,20 @@ function DishForm({
           </Field>
           <Field label="Categoría">
             <Select value={category} onChange={(e) => setCategory(e.target.value)}>
-              {DISH_CATEGORIES.map((c) => (
+              {kind.categories.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
               ))}
+              <option value={OTHER}>Otra…</option>
             </Select>
           </Field>
         </div>
+        {category === OTHER && (
+          <Field label="Nombre de la categoría">
+            <TextInput value={customCategory} onChange={(e) => setCustomCategory(e.target.value)} placeholder="Ej: Promociones" />
+          </Field>
+        )}
         {error && <Notice tone="error">{error}</Notice>}
         <div className="flex gap-2">
           <SecondaryButton type="button" onClick={onCancel} className="flex-1">
@@ -443,7 +461,7 @@ function PromosTab({
     <div className="space-y-3">
       <Card>
         <h2 className="mb-1 font-display text-lg font-bold">Nuevo beneficio</h2>
-        <p className="mb-3 text-sm text-brand-ink/65">Aparece en tu menú para atraer clientes.</p>
+        <p className="mb-3 text-sm text-brand-ink/65">Aparece en tu página para atraer clientes.</p>
         <form onSubmit={add} className="space-y-3" noValidate>
           <Field label="Beneficio">
             <TextInput value={title} onChange={(e) => setTitle(e.target.value)} placeholder="2x1 en hamburguesas los martes" />
@@ -491,6 +509,7 @@ function LocalTab({
   notify: (m: string) => void;
 }) {
   const [form, setForm] = useState({
+    kind: kindInfo(business.kind).id as string,
     name: business.name,
     description: business.description,
     image: business.image,
@@ -528,10 +547,19 @@ function LocalTab({
     <Card>
       <form onSubmit={submit} className="space-y-4" noValidate>
         <ImagePicker businessId={business.id} value={form.image} onChange={set("image")} label="Foto o logo del local" wide />
+        <Field label="Tipo de negocio">
+          <Select value={form.kind} onChange={(e) => set("kind")(e.target.value)}>
+            {BUSINESS_KINDS.map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
         <Field label="Nombre del negocio">
           <TextInput value={form.name} onChange={(e) => set("name")(e.target.value)} />
         </Field>
-        <Field label="Descripción corta" hint="Ej: Hamburguesas a la parrilla, papas y combos.">
+        <Field label="Descripción corta" hint={`Ej: ${kindInfo(form.kind).about}`}>
           <TextArea value={form.description} onChange={(e) => set("description")(e.target.value)} />
         </Field>
         <Field label="Horario (texto que ven los clientes)">
