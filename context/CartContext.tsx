@@ -11,49 +11,90 @@ import {
 } from "react";
 import type { Dish, Restaurant } from "@/data/menu";
 
+/**
+ * Un producto en el carrito. El carrito puede tener productos de varias
+ * tiendas a la vez: cada producto recuerda de qué local es.
+ */
 export interface CartItem {
+  key: string; // identificador único en el carrito: "<local>::<producto>"
+  storeId: string;
+  storeName: string;
   dishId: string;
   name: string;
   price: number;
   quantity: number;
 }
 
-interface CartState {
-  restaurantId: string | null;
-  restaurantName: string | null;
+/** Productos de un mismo local dentro del carrito. */
+export interface CartStore {
+  storeId: string;
+  storeName: string;
   items: CartItem[];
+  subtotal: number;
 }
 
-interface CartContextValue extends CartState {
+interface CartContextValue {
+  items: CartItem[];
+  stores: CartStore[];
   totalItems: number;
   subtotal: number;
   isCheckoutOpen: boolean;
   openCheckout: () => void;
   closeCheckout: () => void;
-  getQuantity: (dishId: string) => number;
+  getQuantity: (key: string) => number;
   addItem: (restaurant: Restaurant, dish: Dish) => void;
-  setQuantity: (dishId: string, quantity: number) => void;
-  removeItem: (dishId: string) => void;
+  setQuantity: (key: string, quantity: number) => void;
+  removeItem: (key: string) => void;
   clearCart: () => void;
 }
 
-const EMPTY: CartState = { restaurantId: null, restaurantName: null, items: [] };
+/** Clave de un producto en el carrito. */
+export function cartKey(storeId: string, dishId: string): string {
+  return `${storeId}::${dishId}`;
+}
+
 const STORAGE_KEY = "altoque-cart";
 
 const CartContext = createContext<CartContextValue | null>(null);
 
+/** Lee el carrito guardado, también en el formato anterior (una sola tienda). */
+function readSaved(raw: string | null): CartItem[] {
+  if (!raw) return [];
+  const data = JSON.parse(raw) as {
+    items?: Partial<CartItem>[];
+    restaurantId?: string | null;
+    restaurantName?: string | null;
+  };
+  const list = Array.isArray(data) ? data : data.items ?? [];
+  return list
+    .map((i: Partial<CartItem>) => {
+      const storeId = i.storeId ?? data.restaurantId ?? "";
+      const storeName = i.storeName ?? data.restaurantName ?? "";
+      const dishId = i.dishId ?? "";
+      return {
+        key: cartKey(storeId, dishId),
+        storeId,
+        storeName,
+        dishId,
+        name: i.name ?? "",
+        price: Number(i.price ?? 0),
+        quantity: Number(i.quantity ?? 0),
+      };
+    })
+    .filter((i: CartItem) => i.storeId && i.dishId && i.quantity > 0);
+}
+
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [cart, setCart] = useState<CartState>(EMPTY);
+  const [items, setItems] = useState<CartItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [isCheckoutOpen, setCheckoutOpen] = useState(false);
 
   // Recupera el carrito guardado (si el cliente recarga la página)
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved) setCart(JSON.parse(saved) as CartState);
+      setItems(readSaved(window.localStorage.getItem(STORAGE_KEY)));
     } catch {
-      /* sin almacenamiento: el carrito vive solo en memoria */
+      /* sin almacenamiento o datos dañados: carrito vacío */
     }
     setLoaded(true);
   }, []);
@@ -61,65 +102,68 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!loaded) return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cart));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ items }));
     } catch {
       /* ignorar */
     }
-  }, [cart, loaded]);
+  }, [items, loaded]);
 
-  const addItem = useCallback(
-    (restaurant: Restaurant, dish: Dish) => {
-      // Un pedido = un local. Si cambia de local, se pregunta antes de vaciar.
-      const otherRestaurant =
-        cart.restaurantId !== null && cart.restaurantId !== restaurant.id && cart.items.length > 0;
-      if (otherRestaurant) {
-        const ok = window.confirm(
-          `Tu carrito tiene productos de ${cart.restaurantName}. ¿Vaciarlo y empezar un pedido en ${restaurant.name}?`
-        );
-        if (!ok) return;
-      }
-      setCart((prev) => {
-        const base = prev.restaurantId === restaurant.id ? prev : EMPTY;
-        const existing = base.items.find((i) => i.dishId === dish.id);
-        const items = existing
-          ? base.items.map((i) => (i.dishId === dish.id ? { ...i, quantity: i.quantity + 1 } : i))
-          : [...base.items, { dishId: dish.id, name: dish.name, price: dish.price, quantity: 1 }];
-        return { restaurantId: restaurant.id, restaurantName: restaurant.name, items };
-      });
-    },
-    [cart.restaurantId, cart.restaurantName, cart.items.length]
-  );
-
-  const setQuantity = useCallback((dishId: string, quantity: number) => {
-    setCart((prev) => {
-      const items =
-        quantity <= 0
-          ? prev.items.filter((i) => i.dishId !== dishId)
-          : prev.items.map((i) => (i.dishId === dishId ? { ...i, quantity } : i));
-      return items.length === 0 ? EMPTY : { ...prev, items };
+  const addItem = useCallback((restaurant: Restaurant, dish: Dish) => {
+    const key = cartKey(restaurant.id, dish.id);
+    setItems((prev) => {
+      const existing = prev.find((i) => i.key === key);
+      if (existing) return prev.map((i) => (i.key === key ? { ...i, quantity: i.quantity + 1 } : i));
+      return [
+        ...prev,
+        {
+          key,
+          storeId: restaurant.id,
+          storeName: restaurant.name,
+          dishId: dish.id,
+          name: dish.name,
+          price: dish.price,
+          quantity: 1,
+        },
+      ];
     });
   }, []);
 
-  const removeItem = useCallback((dishId: string) => setQuantity(dishId, 0), [setQuantity]);
-  const clearCart = useCallback(() => setCart(EMPTY), []);
+  const setQuantity = useCallback((key: string, quantity: number) => {
+    setItems((prev) =>
+      quantity <= 0 ? prev.filter((i) => i.key !== key) : prev.map((i) => (i.key === key ? { ...i, quantity } : i))
+    );
+  }, []);
+
+  const removeItem = useCallback((key: string) => setQuantity(key, 0), [setQuantity]);
+  const clearCart = useCallback(() => setItems([]), []);
 
   const value = useMemo<CartContextValue>(() => {
-    const totalItems = cart.items.reduce((s, i) => s + i.quantity, 0);
-    const subtotal = cart.items.reduce((s, i) => s + i.price * i.quantity, 0);
+    // Agrupa por tienda, en el orden en que se agregaron
+    const stores: CartStore[] = [];
+    for (const item of items) {
+      let store = stores.find((s) => s.storeId === item.storeId);
+      if (!store) {
+        store = { storeId: item.storeId, storeName: item.storeName, items: [], subtotal: 0 };
+        stores.push(store);
+      }
+      store.items.push(item);
+      store.subtotal += item.price * item.quantity;
+    }
     return {
-      ...cart,
-      totalItems,
-      subtotal,
+      items,
+      stores,
+      totalItems: items.reduce((s, i) => s + i.quantity, 0),
+      subtotal: items.reduce((s, i) => s + i.price * i.quantity, 0),
       isCheckoutOpen,
       openCheckout: () => setCheckoutOpen(true),
       closeCheckout: () => setCheckoutOpen(false),
-      getQuantity: (dishId) => cart.items.find((i) => i.dishId === dishId)?.quantity ?? 0,
+      getQuantity: (key) => items.find((i) => i.key === key)?.quantity ?? 0,
       addItem,
       setQuantity,
       removeItem,
       clearCart,
     };
-  }, [cart, isCheckoutOpen, addItem, setQuantity, removeItem, clearCart]);
+  }, [items, isCheckoutOpen, addItem, setQuantity, removeItem, clearCart]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
