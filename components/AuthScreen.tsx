@@ -4,6 +4,8 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth, type Role } from "@/context/AuthContext";
 import { friendlyError } from "@/lib/supabase";
+import { BUSINESS_KINDS, kindInfo, type BusinessKind } from "@/data/menu";
+import KindIcon from "@/components/KindIcon";
 import { Card, Field, Notice, PageTop, PrimaryButton, TextInput } from "@/components/ui";
 
 type Mode = "entrar" | "registro";
@@ -22,6 +24,7 @@ export default function AuthScreen() {
   const [role, setRole] = useState<"cliente" | "negocio">("cliente");
   const [fullName, setFullName] = useState("");
   const [businessName, setBusinessName] = useState("");
+  const [businessKind, setBusinessKind] = useState<BusinessKind>("restaurante");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -64,6 +67,7 @@ export default function AuthScreen() {
           full_name: fullName.trim(),
           phone: phone.trim(),
           business_name: role === "negocio" ? businessName.trim() : undefined,
+          business_kind: role === "negocio" ? businessKind : undefined,
         });
         if (r.needsConfirm) {
           setInfo("¡Cuenta creada! Te enviamos un correo: abre el enlace para confirmarla y luego inicia sesión.");
@@ -114,14 +118,14 @@ export default function AuthScreen() {
                   active={role === "cliente"}
                   onClick={() => setRole("cliente")}
                   title="Cliente"
-                  text="Pido comida a domicilio"
+                  text="Pido a domicilio"
                   icon={<BagIcon />}
                 />
                 <RoleOption
                   active={role === "negocio"}
                   onClick={() => setRole("negocio")}
                   title="Negocio"
-                  text="Vendo comida en la app"
+                  text="Vendo en la app"
                   icon={<StoreIcon />}
                 />
               </div>
@@ -134,8 +138,36 @@ export default function AuthScreen() {
             </Field>
           )}
           {mode === "registro" && role === "negocio" && (
+            <fieldset>
+              <legend className="mb-2 text-sm font-semibold text-brand-ink">¿Qué tipo de negocio tienes?</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {BUSINESS_KINDS.map((k) => {
+                  const active = businessKind === k.id;
+                  return (
+                    <button
+                      key={k.id}
+                      type="button"
+                      onClick={() => setBusinessKind(k.id)}
+                      aria-pressed={active}
+                      className={`flex h-12 items-center gap-2 rounded-2xl border-2 px-3 text-sm font-bold transition ${
+                        active ? "border-brand-cocoa bg-brand-sand text-brand-cocoa" : "border-brand-sand bg-white text-brand-ink"
+                      }`}
+                    >
+                      <KindIcon kind={k.id} size={18} />
+                      {k.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
+          {mode === "registro" && role === "negocio" && (
             <Field label="Nombre del negocio" hint="Así aparecerá en la app cuando te aprobemos.">
-              <TextInput value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder="Pizzería Roma" />
+              <TextInput
+                value={businessName}
+                onChange={(e) => setBusinessName(e.target.value)}
+                placeholder={kindInfo(businessKind).example}
+              />
             </Field>
           )}
           {mode === "registro" && (
@@ -166,7 +198,7 @@ export default function AuthScreen() {
 
       {mode === "registro" && role === "negocio" && (
         <p className="mt-3 text-center text-xs text-brand-ink/60">
-          Revisamos cada negocio antes de publicarlo. Mientras tanto ya puedes armar tu menú.
+          Revisamos cada negocio antes de publicarlo. Mientras tanto ya puedes cargar tus productos y precios.
         </p>
       )}
     </main>
