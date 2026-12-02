@@ -1,4 +1,8 @@
-import { RANKING_CONFIG } from "@/data/menu";
+"use client";
+
+import { useEffect, useState } from "react";
+import { RANKING_CONFIG, type RankingCustomer } from "@/data/menu";
+import { rpc, supabaseEnabled } from "@/lib/supabase";
 
 /** Colores de los 3 primeros puestos (oro, plata, bronce). */
 const MEDALS = [
@@ -9,11 +13,23 @@ const MEDALS = [
 
 /** Ranking mensual de clientes: los 5 primeros lugares y sus premios. */
 export default function RankingSection() {
+  // Con base de datos, el ranking se calcula solo con los pedidos del mes
+  const [customers, setCustomers] = useState<RankingCustomer[]>(RANKING_CONFIG.customers);
+
+  useEffect(() => {
+    if (!supabaseEnabled) return;
+    rpc<{ name: string; orders: number }[]>("monthly_ranking")
+      .then((rows) => setCustomers(rows.map((r) => ({ name: r.name, orders: Number(r.orders) }))))
+      .catch(() => {
+        /* si falla, se queda la lista de data/menu.ts */
+      });
+  }, []);
+
   if (!RANKING_CONFIG.enabled) return null;
 
   const places = Array.from({ length: 5 }, (_, i) => ({
     position: i + 1,
-    customer: RANKING_CONFIG.customers[i],
+    customer: customers[i],
     prize: RANKING_CONFIG.prizes[i] ?? "",
   }));
 
