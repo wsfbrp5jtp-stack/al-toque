@@ -18,7 +18,7 @@ export default function RankingSection() {
   }));
 
   return (
-    <section id="ranking" className="scroll-mt-20 overflow-hidden rounded-2xl bg-white shadow-card">
+    <section id="ranking" className="overflow-hidden rounded-2xl bg-white shadow-card">
       {/* Encabezado */}
       <div className="flex items-center gap-3 bg-brand-ink px-4 py-4 text-white">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-cocoa">
