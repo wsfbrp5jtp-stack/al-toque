@@ -8,6 +8,7 @@ import { useBusiness, type BusinessRow, type DishRow, type PromotionRow } from "
 import { db, friendlyError, uploadImage } from "@/lib/supabase";
 import SmartImage from "@/components/SmartImage";
 import Toast from "@/components/Toast";
+import OrdersTab, { NewOrderBanner, useStoreOrders } from "@/components/OrdersTab";
 import {
   Card,
   Field,
@@ -22,16 +23,13 @@ import {
   TextInput,
 } from "@/components/ui";
 
-type Tab = "local" | "menu" | "beneficios";
+type Tab = "pedidos" | "local" | "menu" | "beneficios";
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const OTHER = "__otra__";
 
 export default function BusinessPanel() {
   const auth = useAuth();
   const [queryId, setQueryId] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("menu");
-  const [toast, setToast] = useState<string | null>(null);
-
   useEffect(() => {
     setQueryId(new URLSearchParams(window.location.search).get("id"));
   }, []);
@@ -60,17 +58,37 @@ export default function BusinessPanel() {
       </main>
     );
 
+  return <Workspace business={business} isAdmin={isAdmin} reload={reload} setBusiness={setBusiness} />;
+}
+
+function Workspace({
+  business,
+  isAdmin,
+  reload,
+  setBusiness,
+}: {
+  business: BusinessRow;
+  isAdmin: boolean;
+  reload: () => Promise<void>;
+  setBusiness: (b: BusinessRow) => void;
+}) {
+  const [tab, setTab] = useState<Tab>("pedidos");
+  const [toast, setToast] = useState<string | null>(null);
+  const orders = useStoreOrders(business.id);
+
   return (
     <main className="page-enter px-4 pb-10 pt-4">
       <PageTop title={business.name} back={isAdmin ? "/admin" : "/cuenta"} />
 
       <StatusBanner business={business} />
+      {tab !== "pedidos" && <NewOrderBanner state={orders} onOpen={() => setTab("pedidos")} />}
 
       {/* Pestañas */}
       <div className="sticky top-0 z-20 -mx-4 mb-4 bg-brand-cream/95 px-4 py-2 backdrop-blur">
-        <div className="grid grid-cols-3 rounded-full bg-brand-sand p-1" role="tablist">
+        <div className="grid grid-cols-4 rounded-full bg-brand-sand p-1" role="tablist">
           {(
             [
+              ["pedidos", orders.pending > 0 ? `Pedidos (${orders.pending})` : "Pedidos"],
               ["menu", kindInfo(business.kind).menuTitle],
               ["beneficios", "Beneficios"],
               ["local", "Mi local"],
@@ -82,9 +100,9 @@ export default function BusinessPanel() {
               role="tab"
               aria-selected={tab === t}
               onClick={() => setTab(t)}
-              className={`h-10 rounded-full px-1 text-[13px] font-bold transition ${
+              className={`h-10 rounded-full px-1 text-[12px] font-bold leading-tight transition ${
                 tab === t ? "bg-white text-brand-cocoa shadow-card" : "text-brand-ink/60"
-              }`}
+              } ${t === "pedidos" && orders.pending > 0 && tab !== t ? "text-brand-cocoa" : ""}`}
             >
               {label}
             </button>
@@ -92,6 +110,7 @@ export default function BusinessPanel() {
         </div>
       </div>
 
+      {tab === "pedidos" && <OrdersTab state={orders} />}
       {tab === "menu" && <MenuTab business={business} reload={reload} notify={setToast} />}
       {tab === "beneficios" && <PromosTab business={business} reload={reload} notify={setToast} />}
       {tab === "local" && <LocalTab business={business} onSaved={setBusiness} notify={setToast} />}
