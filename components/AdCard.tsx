@@ -37,6 +37,14 @@ export default function AdCard({ ad, variant = "inline" }: Props) {
 
   return (
     <aside className={`rounded-2xl ${wrapper}`} aria-label={`${ad.label}: ${ad.title}`}>
+      {ad.image && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={ad.image}
+          alt={ad.title}
+          className="mb-3 h-36 w-full rounded-xl object-cover"
+        />
+      )}
       <span
         className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold tracking-widest ${
           isBanner ? "bg-brand-kraft text-brand-ink" : "bg-brand-cocoa text-white"
