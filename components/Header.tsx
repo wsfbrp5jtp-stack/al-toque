@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import Link from "next/link";
 import Logo from "@/components/Logo";
 import Toast from "@/components/Toast";
 import { STORE_CONFIG } from "@/data/menu";
@@ -39,17 +40,10 @@ export default function Header() {
       </div>
       <div className="flex shrink-0 items-center gap-2">
       {/* Copa: lleva al ranking del mes */}
-      <a
-        href="#ranking"
+      <Link
+        href="/ranking"
         aria-label="Ver el ranking del mes"
         title="Ranking del mes"
-        onClick={(e) => {
-          const el = document.getElementById("ranking");
-          if (el) {
-            e.preventDefault();
-            el.scrollIntoView({ behavior: "smooth", block: "start" });
-          }
-        }}
         className="relative flex h-11 w-11 items-center justify-center rounded-full bg-[#FFF4CC] shadow-card ring-2 ring-[#F5B301] active:scale-95"
       >
         <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
@@ -60,7 +54,7 @@ export default function Header() {
           <path d="M9 4.5v3.8a3 3 0 0 0 1.3 2.5" fill="none" stroke="#FFE27A" strokeWidth="1.4" strokeLinecap="round" />
           <path d="m12 5.2.7 1.4 1.5.2-1.1 1.1.3 1.5-1.4-.7-1.4.7.3-1.5-1.1-1.1 1.5-.2Z" fill="#FFFFFF" />
         </svg>
-      </a>
+      </Link>
       <button
         type="button"
         onClick={share}
