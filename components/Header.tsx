@@ -27,21 +27,45 @@ export default function Header() {
   }
 
   return (
-    <header className="sticky top-0 z-30 flex items-center justify-between bg-brand-cream/95 px-4 py-3 backdrop-blur">
-      <div className="flex items-center gap-2.5">
+    <header className="sticky top-0 z-30 flex items-center justify-between gap-3 bg-brand-cream/95 px-4 py-3 backdrop-blur">
+      <div className="flex min-w-0 items-center gap-2.5">
         <Logo size={42} />
-        <div className="leading-tight">
+        <div className="min-w-0 leading-tight">
           <p className="font-display text-2xl font-extrabold tracking-tight text-brand-cocoa">
             <span className="text-brand-ink">al</span> toque
           </p>
-          <p className="text-xs text-brand-ink/60">{STORE_CONFIG.slogan}</p>
+          <p className="truncate text-xs text-brand-ink/60">{STORE_CONFIG.slogan}</p>
         </div>
       </div>
+      <div className="flex shrink-0 items-center gap-2">
+      {/* Copa: lleva al ranking del mes */}
+      <a
+        href="#ranking"
+        aria-label="Ver el ranking del mes"
+        title="Ranking del mes"
+        onClick={(e) => {
+          const el = document.getElementById("ranking");
+          if (el) {
+            e.preventDefault();
+            el.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        }}
+        className="relative flex h-11 w-11 items-center justify-center rounded-full bg-[#FFF4CC] shadow-card ring-2 ring-[#F5B301] active:scale-95"
+      >
+        <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M8 21h8" stroke="#B07D00" strokeWidth="2" strokeLinecap="round" />
+          <path d="M12 15v6" stroke="#B07D00" strokeWidth="2.4" />
+          <path d="M6.5 6H3.8a2.6 2.6 0 0 0 2.9 4.3M17.5 6h2.7a2.6 2.6 0 0 1-2.9 4.3" fill="none" stroke="#E0A100" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M6.5 3h11v5.5a5.5 5.5 0 0 1-11 0V3Z" fill="#F5B301" />
+          <path d="M9 4.5v3.8a3 3 0 0 0 1.3 2.5" fill="none" stroke="#FFE27A" strokeWidth="1.4" strokeLinecap="round" />
+          <path d="m12 5.2.7 1.4 1.5.2-1.1 1.1.3 1.5-1.4-.7-1.4.7.3-1.5-1.1-1.1 1.5-.2Z" fill="#FFFFFF" />
+        </svg>
+      </a>
       <button
         type="button"
         onClick={share}
         aria-label="Compartir el enlace de la web"
-        className="flex h-11 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-semibold text-brand-cocoa shadow-card active:scale-95"
+        className="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full bg-white px-3 text-sm font-semibold text-brand-cocoa shadow-card active:scale-95"
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <circle cx="18" cy="5" r="2.5" stroke="currentColor" strokeWidth="2" />
@@ -49,8 +73,9 @@ export default function Header() {
           <circle cx="18" cy="19" r="2.5" stroke="currentColor" strokeWidth="2" />
           <path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4" stroke="currentColor" strokeWidth="2" />
         </svg>
-        Compartir
+        <span className="hidden min-[420px]:inline">Compartir</span>
       </button>
+      </div>
       <Toast message={toast} onDone={clearToast} />
     </header>
   );
