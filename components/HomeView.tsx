@@ -5,6 +5,7 @@ import { ADS_CONFIG, CATEGORIES, RESTAURANTS, type Category } from "@/data/menu"
 import { normalize } from "@/lib/utils";
 import AdCard from "@/components/AdCard";
 import BannerCarousel from "@/components/BannerCarousel";
+import RankingSection from "@/components/RankingSection";
 import RestaurantCard from "@/components/RestaurantCard";
 
 type Filter = "Todos" | Category;
@@ -108,6 +109,8 @@ export default function HomeView() {
           <AdCard ad={ADS_CONFIG.inlineAds[0]} />
         )}
       </section>
+
+      <RankingSection />
     </main>
   );
 }
