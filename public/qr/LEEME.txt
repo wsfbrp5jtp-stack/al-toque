@@ -1,0 +1,8 @@
+Sube aquí las imágenes de tus códigos QR con estos nombres exactos:
+
+  deuna.png      → Deuna! (Banco Pichincha)
+  ahorita.png    → Ahorita! (Banco de Loja)
+  coopmego.png   → CoopMego
+
+Mientras no existan, la app muestra un recuadro de reemplazo.
+Si usas otros nombres, cambia la ruta "qrImage" en data/menu.ts.
