@@ -175,6 +175,59 @@ export const DELIVERY_ZONES: DeliveryZone[] = [
 
 export const RESTAURANTS: Restaurant[] = [
   {
+    id: "don-buguer",
+    name: "Don Buguer",
+    description: "Fast food: hamburguesas, salchipapas y combos.",
+    image: "/restaurantes/don-buguer.jpg",
+    schedule: "Lun a Dom · 12:00 – 22:00",
+    openHour: "12:00",
+    closeHour: "22:00",
+    deliveryTime: "25-35 min",
+    // Menú de ejemplo: reemplazar por los platos y precios reales de Don Buguer
+    dishes: [
+      {
+        id: "dbg-clasica",
+        name: "Buguer Clásica",
+        description: "Carne a la plancha, queso, lechuga, tomate y salsa de la casa.",
+        price: 3.0,
+        category: "Hamburguesas",
+        image: "",
+      },
+      {
+        id: "dbg-doble",
+        name: "Buguer Doble",
+        description: "Doble carne, doble queso y tocino.",
+        price: 4.5,
+        category: "Hamburguesas",
+        image: "",
+      },
+      {
+        id: "dbg-salchipapa",
+        name: "Salchipapa",
+        description: "Papas fritas con salchicha y salsas.",
+        price: 2.5,
+        category: "Hamburguesas",
+        image: "",
+      },
+      {
+        id: "dbg-combo",
+        name: "Combo Don Buguer",
+        description: "Buguer clásica + papas + cola personal.",
+        price: 5.0,
+        category: "Hamburguesas",
+        image: "",
+      },
+      {
+        id: "dbg-cola",
+        name: "Cola Personal",
+        description: "Botella de 500 ml bien fría.",
+        price: 1.0,
+        category: "Bebidas",
+        image: "",
+      },
+    ],
+  },
+  {
     id: "burger-express",
     name: "Burger Express",
     description: "Hamburguesas a la parrilla, papas y combos.",
