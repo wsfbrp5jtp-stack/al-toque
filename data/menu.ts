@@ -117,14 +117,36 @@ export const STORE_CONFIG = {
 /* --------------------------- 2. ANUNCIOS ---------------------------- */
 
 export const ADS_CONFIG = {
-  /** Banner grande en la parte superior del inicio. */
-  topBanner: {
-    label: "PROMO",
-    title: "Envío a $1 en el Centro",
-    text: "Todos los martes y jueves en tu primer pedido del día.",
-    actionLabel: "Ver locales",
-    actionUrl: "#locales",
-  } as Ad,
+  /**
+   * Carrusel grande en la parte superior del inicio.
+   * Los anuncios se deslizan solos hacia la izquierda cada `topBannerSeconds` segundos.
+   * Si un anuncio tiene `image`, se muestra la imagen completa.
+   */
+  topBanners: [
+    {
+      label: "PROMO",
+      title: "Envío a $1 en el Centro",
+      text: "Todos los martes y jueves en tu primer pedido del día.",
+      actionLabel: "Ver locales",
+      actionUrl: "#locales",
+    },
+    {
+      label: "ANUNCIO",
+      title: "Pico Rico",
+      text: "Fast food.",
+      image: "/anuncios/pico-rico.jpg",
+    },
+    {
+      label: "NUEVO",
+      title: "Don Buguer ya está en Al Toque",
+      text: "Hamburguesas, salchipapas y combos a domicilio.",
+      actionLabel: "Ver menú",
+      actionUrl: "/restaurante/don-buguer",
+    },
+  ] as Ad[],
+
+  /** Segundos que se muestra cada anuncio del carrusel. */
+  topBannerSeconds: 4,
 
   /** Cada cuántos locales aparece un anuncio intercalado. */
   inlineEvery: 2,
