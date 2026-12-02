@@ -143,6 +143,13 @@ export const ADS_CONFIG = {
       actionLabel: "Ver menú",
       actionUrl: "/restaurante/don-buguer",
     },
+    {
+      label: "RANKING",
+      title: "Gana premios cada mes",
+      text: "Los 5 clientes con más pedidos del mes se llevan un premio.",
+      actionLabel: "Ver ranking",
+      actionUrl: "#ranking",
+    },
   ] as Ad[],
 
   /** Segundos que se muestra cada anuncio del carrusel. */
@@ -199,6 +206,34 @@ export const DELIVERY_ZONES: DeliveryZone[] = [
   { id: "las-palmas", name: "Las Palmas (zona alejada)", fee: 2.0 },
   { id: "via-principal", name: "Vía Principal (zona alejada)", fee: 2.0 },
 ];
+
+/* ---------------------- RANKING MENSUAL DE CLIENTES ---------------- */
+
+export interface RankingCustomer {
+  name: string; // nombre visible, ej. "María P." (mejor solo nombre e inicial)
+  orders: number; // pedidos del mes
+}
+
+/**
+ * Ranking del mes. Al cierre de cada mes, cuenta los pedidos de cada cliente
+ * (llegan al WhatsApp con su nombre) y escribe aquí los 5 primeros.
+ * Si `customers` está vacío, se muestran los puestos libres con "¿Serás tú?".
+ */
+export const RANKING_CONFIG = {
+  enabled: true,
+  month: "Diciembre 2026",
+  rule: "Cada pedido entregado suma 1 punto. Al cierre del mes, los 5 clientes con más pedidos ganan.",
+  /** Premio de cada puesto, del 1.º al 5.º. */
+  prizes: [
+    "Premio sorpresa",
+    "Premio sorpresa",
+    "Premio sorpresa",
+    "Premio sorpresa",
+    "Premio sorpresa",
+  ],
+  /** Los 5 mejores clientes del mes, del 1.º al 5.º. */
+  customers: [] as RankingCustomer[],
+};
 
 /* ---------------------- 4. RESTAURANTES Y MENÚS --------------------- */
 
