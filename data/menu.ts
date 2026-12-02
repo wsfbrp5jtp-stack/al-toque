@@ -68,6 +68,7 @@ export interface Ad {
   text: string;
   actionLabel?: string;
   actionUrl?: string; // enlace opcional (web o wa.me)
+  image?: string; // imagen opcional del anuncio (ruta en /public)
 }
 
 /* ------------------------ 1. CONFIGURACIÓN GENERAL ------------------ */
@@ -130,6 +131,12 @@ export const ADS_CONFIG = {
 
   /** Anuncios que se intercalan en el listado (se repiten en orden). */
   inlineAds: [
+    {
+      label: "ANUNCIO",
+      title: "Pico Rico",
+      text: "Fast food.",
+      image: "/anuncios/pico-rico.jpg",
+    },
     {
       label: "ANUNCIO",
       title: "¿Tienes un restaurante?",
