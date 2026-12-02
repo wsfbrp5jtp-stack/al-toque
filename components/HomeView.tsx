@@ -1,7 +1,8 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { ADS_CONFIG, CATEGORIES, RESTAURANTS, type Category } from "@/data/menu";
+import { ADS_CONFIG, CATEGORIES, type Category, type Restaurant } from "@/data/menu";
+import { useRestaurants } from "@/lib/data";
 import { normalize } from "@/lib/utils";
 import AdCard from "@/components/AdCard";
 import BannerCarousel from "@/components/BannerCarousel";
@@ -12,11 +13,12 @@ type Filter = "Todos" | Category;
 export default function HomeView() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Filter>("Todos");
+  const { restaurants, loading } = useRestaurants();
 
   // Filtra locales por categoría y por texto (nombre del local o de un plato)
   const results = useMemo(() => {
     const q = normalize(query);
-    return RESTAURANTS.map((r) => {
+    return restaurants.map((r) => {
       const dishesInCategory =
         category === "Todos" ? r.dishes : r.dishes.filter((d) => d.category === category);
       if (dishesInCategory.length === 0) return null;
@@ -25,8 +27,8 @@ export default function HomeView() {
       const matches = dishesInCategory.filter((d) => normalize(d.name).includes(q)).map((d) => d.name);
       if (!nameMatch && matches.length === 0) return null;
       return { restaurant: r, matches };
-    }).filter((x): x is { restaurant: (typeof RESTAURANTS)[number]; matches: string[] } => x !== null);
-  }, [query, category]);
+    }).filter((x): x is { restaurant: Restaurant; matches: string[] } => x !== null);
+  }, [query, category, restaurants]);
 
   return (
     <main className="space-y-5 px-4 pb-6">
@@ -79,12 +81,22 @@ export default function HomeView() {
       {/* Listado de locales con anuncios intercalados */}
       <section id="locales" className="space-y-4 scroll-mt-20">
         <h2 className="font-display text-xl font-bold text-brand-ink">
-          {results.length > 0 ? "Locales disponibles" : "Sin resultados"}
+          {loading ? "Cargando locales…" : results.length > 0 ? "Locales disponibles" : "Sin resultados"}
         </h2>
 
-        {results.length === 0 && (
+        {loading && (
+          <div className="space-y-4" aria-hidden="true">
+            {[0, 1].map((i) => (
+              <div key={i} className="h-56 animate-pulse rounded-2xl bg-white shadow-card" />
+            ))}
+          </div>
+        )}
+
+        {!loading && results.length === 0 && (
           <p className="rounded-2xl bg-white p-4 text-sm text-brand-ink/70 shadow-card">
-            No encontramos locales o platos con “{query}”. Prueba con otra palabra o categoría.
+            {query
+              ? `No encontramos locales o platos con “${query}”. Prueba con otra palabra o categoría.`
+              : "Todavía no hay locales en esta categoría."}
           </p>
         )}
 
