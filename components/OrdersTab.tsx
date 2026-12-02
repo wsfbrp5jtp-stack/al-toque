@@ -5,10 +5,15 @@ import { db, friendlyError } from "@/lib/supabase";
 import {
   alertsReady,
   getAlertsPref,
+  needsIphoneInstall,
   playOrderSound,
+  pushPermission,
   setAlertsPref,
   showOrderNotification,
+  subscribePush,
   unlockAlerts,
+  unsubscribePush,
+  type PushStatus,
 } from "@/lib/orderAlerts";
 import { money } from "@/lib/utils";
 import { STORE_CONFIG } from "@/data/menu";
@@ -44,6 +49,7 @@ export function useStoreOrders(businessId: string) {
   const [error, setError] = useState<string | null>(null);
   const [alertsOn, setAlertsOn] = useState(false);
   const [needsTap, setNeedsTap] = useState(false);
+  const [push, setPush] = useState<PushStatus | null>(null);
   const seen = useRef<Set<number> | null>(null);
 
   const load = useCallback(async () => {
@@ -86,7 +92,14 @@ export function useStoreOrders(businessId: string) {
     };
   }, [load]);
 
-  // Si ya las había activado antes, el primer toque en la pantalla las reactiva
+  // Si ya las había activado antes, renueva el registro del teléfono sin preguntar
+  useEffect(() => {
+    if (!getAlertsPref()) return;
+    if (pushPermission() === "granted") subscribePush(businessId).then(setPush);
+    else if (needsIphoneInstall()) setPush("iphone-instalar");
+  }, [businessId]);
+
+  // Si ya las había activado antes, el primer toque en la pantalla reactiva el sonido
   useEffect(() => {
     if (!getAlertsPref()) return;
     setNeedsTap(true);
@@ -129,6 +142,7 @@ export function useStoreOrders(businessId: string) {
     setAlertsOn(ok);
     setNeedsTap(false);
     if (ok) playOrderSound();
+    setPush(await subscribePush(businessId));
     return ok;
   }
 
@@ -136,6 +150,8 @@ export function useStoreOrders(businessId: string) {
     setAlertsPref(false);
     setAlertsOn(false);
     setNeedsTap(false);
+    setPush(null);
+    unsubscribePush();
   }
 
   async function setStatus(o: StoreOrderRow, status: StoreOrderRow["status"]) {
@@ -148,7 +164,7 @@ export function useStoreOrders(businessId: string) {
     }
   }
 
-  return { orders, loading, error, pending, alertsOn, needsTap, enableAlerts, disableAlerts, setStatus, reload: load };
+  return { orders, loading, error, pending, alertsOn, needsTap, push, enableAlerts, disableAlerts, setStatus, reload: load };
 }
 
 export type StoreOrdersState = ReturnType<typeof useStoreOrders>;
@@ -194,14 +210,36 @@ export default function OrdersTab({ state }: { state: StoreOrdersState }) {
   );
 }
 
+function PushNote({ push }: { push: PushStatus | null }) {
+  if (!push) return null;
+  const msg: Record<PushStatus, [string, "ok" | "warn" | "error"]> = {
+    activo: ["📱 Este teléfono recibirá cada pedido con sonido y vibración, aunque cierres la página.", "ok"],
+    bloqueado: [
+      "Las notificaciones están bloqueadas. Toca el candado junto a la dirección de la página → Notificaciones → Permitir, y vuelve a tocar Activar.",
+      "error",
+    ],
+    "iphone-instalar": [
+      "En iPhone: toca Compartir (el cuadrito con flecha) → «Agregar a inicio», abre Al Toque desde ese ícono y vuelve a tocar Activar.",
+      "warn",
+    ],
+    "no-soportado": ["Este navegador no recibe notificaciones con la página cerrada. Usa Chrome. Mientras la página esté abierta, igual suena.", "warn"],
+    error: ["No se pudo activar el aviso con la página cerrada. Revisa tu internet y vuelve a tocar Activar.", "warn"],
+  };
+  const [text, tone] = msg[push];
+  return <Notice tone={tone}>{text}</Notice>;
+}
+
 function AlertsCard({ state, alertsOn, needsTap }: { state: StoreOrdersState; alertsOn: boolean; needsTap: boolean }) {
-  if (alertsOn)
+  if (alertsOn || (state.push === "activo" && !needsTap))
     return (
-      <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-100 px-3 py-2 text-sm text-emerald-900">
-        <span>🔔 Alertas con sonido activadas. Deja esta página abierta.</span>
-        <button type="button" onClick={state.disableAlerts} className="shrink-0 font-bold underline">
-          Apagar
-        </button>
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-100 px-3 py-2 text-sm text-emerald-900">
+          <span>🔔 Alertas activadas.{alertsOn ? " Con la página abierta suena el timbre." : ""}</span>
+          <button type="button" onClick={state.disableAlerts} className="shrink-0 font-bold underline">
+            Apagar
+          </button>
+        </div>
+        {state.push !== "activo" && <PushNote push={state.push} />}
       </div>
     );
   return (
@@ -210,8 +248,8 @@ function AlertsCard({ state, alertsOn, needsTap }: { state: StoreOrdersState; al
         {needsTap ? "Toca el botón para volver a activar el sonido" : "Activa las alertas para que suene cuando te pidan algo"}
       </p>
       <p className="text-sm text-brand-ink/70">
-        El teléfono o la computadora sonará como un timbre cada vez que llegue un pedido, hasta que lo marques como recibido.
-        Deja esta página abierta y el volumen alto.
+        Te llegará una notificación a la pantalla, y el teléfono sonará y vibrará con cada pedido, aunque la página esté
+        cerrada. Cuando el navegador te pregunte, toca <b>Permitir</b>.
       </p>
       <button
         type="button"
@@ -220,6 +258,7 @@ function AlertsCard({ state, alertsOn, needsTap }: { state: StoreOrdersState; al
       >
         🔔 Activar alertas con sonido
       </button>
+      <PushNote push={state.push} />
     </Card>
   );
 }
