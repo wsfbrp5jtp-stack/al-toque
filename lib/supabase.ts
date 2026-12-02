@@ -169,6 +169,8 @@ interface DbOptions {
   body?: unknown;
   /** Devuelve las filas afectadas (para POST/PATCH). */
   returnRows?: boolean;
+  /** Cabeceras extra (por ejemplo Prefer: resolution=merge-duplicates). */
+  headersExtra?: Record<string, string>;
 }
 
 /** Consulta la API REST de Supabase. path: "dishes?business_id=eq.abc&select=*" */
@@ -180,6 +182,7 @@ export async function db<T = unknown>(path: string, opts: DbOptions = {}): Promi
   };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (opts.returnRows) headers.Prefer = "return=representation";
+  if (opts.headersExtra) Object.assign(headers, opts.headersExtra);
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     method: opts.method ?? "GET",
     headers,
@@ -193,6 +196,23 @@ export async function db<T = unknown>(path: string, opts: DbOptions = {}): Promi
 /** Llama a una función de la base de datos (create_order, monthly_ranking…). */
 export function rpc<T = unknown>(fn: string, args: Record<string, unknown> = {}) {
   return db<T>(`rpc/${fn}`, { method: "POST", body: args });
+}
+
+/** Llama a una función del servidor de Supabase (por ejemplo "pedido-push"). */
+export async function callFunction<T = unknown>(name: string, body?: unknown): Promise<T> {
+  const session = await getSession();
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${session?.access_token ?? SUPABASE_KEY}`,
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    keepalive: true,
+  });
+  if (!res.ok) throw await readError(res);
+  return (await res.json()) as T;
 }
 
 /* ------------------------------- Imágenes ------------------------------- */
