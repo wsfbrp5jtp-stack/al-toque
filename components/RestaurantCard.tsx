@@ -13,7 +13,7 @@ interface Props {
 export default function RestaurantCard({ restaurant, matches = [] }: Props) {
   return (
     <Link
-      href={`/restaurante/${restaurant.id}`}
+      href={`/local?id=${encodeURIComponent(restaurant.id)}`}
       className="block overflow-hidden rounded-2xl bg-white shadow-card transition active:scale-[0.99]"
     >
       <SmartImage
