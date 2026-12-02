@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { kindInfo, type Category, type Restaurant } from "@/data/menu";
-import { useCart } from "@/context/CartContext";
+import { cartKey, useCart } from "@/context/CartContext";
 import { money, normalize } from "@/lib/utils";
 import KindIcon from "@/components/KindIcon";
 import SmartImage from "@/components/SmartImage";
@@ -124,7 +124,8 @@ export default function RestaurantView({ restaurant }: { restaurant: Restaurant 
             <h2 className="mb-3 font-display text-lg font-bold">{group.category}</h2>
             <ul className="space-y-3">
               {group.dishes.map((dish) => {
-                const qty = getQuantity(dish.id);
+                const key = cartKey(restaurant.id, dish.id);
+                const qty = getQuantity(key);
                 return (
                   <li key={dish.id} className="flex gap-3 rounded-2xl bg-white p-3 shadow-card">
                     <SmartImage
@@ -150,7 +151,7 @@ export default function RestaurantView({ restaurant }: { restaurant: Restaurant 
                             size="sm"
                             label={dish.name}
                             quantity={qty}
-                            onDecrease={() => setQuantity(dish.id, qty - 1)}
+                            onDecrease={() => setQuantity(key, qty - 1)}
                             onIncrease={() => addItem(restaurant, dish)}
                           />
                         )}
