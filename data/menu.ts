@@ -148,7 +148,7 @@ export const ADS_CONFIG = {
       title: "Gana premios cada mes",
       text: "Los 5 clientes con más pedidos del mes se llevan un premio.",
       actionLabel: "Ver ranking",
-      actionUrl: "#ranking",
+      actionUrl: "/ranking",
     },
   ] as Ad[],
 
