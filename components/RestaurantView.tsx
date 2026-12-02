@@ -1,18 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import type { Category, Restaurant } from "@/data/menu";
+import { useState } from "react";
+import { kindInfo, type Category, type Restaurant } from "@/data/menu";
 import { useCart } from "@/context/CartContext";
-import { money } from "@/lib/utils";
+import { money, normalize } from "@/lib/utils";
+import KindIcon from "@/components/KindIcon";
 import SmartImage from "@/components/SmartImage";
 import OpenBadge from "@/components/OpenBadge";
 import QtyControl from "@/components/QtyControl";
 
 export default function RestaurantView({ restaurant }: { restaurant: Restaurant }) {
   const { addItem, getQuantity, setQuantity } = useCart();
+  const kind = kindInfo(restaurant.kind);
+  const [query, setQuery] = useState("");
+  const q = normalize(query);
+  const visible = q
+    ? restaurant.dishes.filter((d) => normalize(d.name).includes(q) || normalize(d.category).includes(q))
+    : restaurant.dishes;
+  const showSearch = restaurant.dishes.length > 8;
 
-  // Agrupa los platos por categoría, en el orden en que aparecen
-  const groups = restaurant.dishes.reduce<{ category: Category; dishes: Restaurant["dishes"] }[]>(
+  // Agrupa los productos por categoría, en el orden en que aparecen
+  const groups = visible.reduce<{ category: Category; dishes: Restaurant["dishes"] }[]>(
     (acc, dish) => {
       const g = acc.find((x) => x.category === dish.category);
       if (g) g.dishes.push(dish);
@@ -48,7 +57,13 @@ export default function RestaurantView({ restaurant }: { restaurant: Restaurant 
           <h1 className="font-display text-2xl font-extrabold leading-tight">{restaurant.name}</h1>
           <OpenBadge restaurant={restaurant} />
         </div>
+        <p className="mt-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-brand-cocoa">
+          <KindIcon kind={kind.id} size={14} /> {kind.label}
+        </p>
         <p className="mt-1 text-sm text-brand-ink/70">{restaurant.description}</p>
+        {kind.notice && (
+          <p className="mt-3 rounded-xl bg-brand-ink px-3 py-2 text-sm font-semibold text-white">{kind.notice}</p>
+        )}
         <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
           <div className="rounded-xl bg-white p-3 shadow-card">
             <p className="text-xs text-brand-ink/60">Horario</p>
@@ -83,11 +98,25 @@ export default function RestaurantView({ restaurant }: { restaurant: Restaurant 
         </section>
       )}
 
-      {/* Menú */}
+      {/* Menú / productos */}
       <section className="space-y-6 px-4 pb-6 pt-6">
+        {showSearch && (
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={`Buscar en ${restaurant.name}…`}
+            aria-label={`Buscar ${kind.items}`}
+            className="h-12 w-full rounded-full border border-brand-sand bg-white px-5 text-base outline-none placeholder:text-brand-ink/50 focus:border-brand-kraft focus:ring-2 focus:ring-brand-kraft/30"
+          />
+        )}
         {groups.length === 0 && (
           <p className="rounded-2xl bg-white p-4 text-sm text-brand-ink/70 shadow-card">
-            Este local todavía está preparando su menú.
+            {q
+              ? `No encontramos ${kind.items} con “${query}”.`
+              : kind.id === "restaurante"
+                ? "Este local todavía está preparando su menú."
+                : "Este local todavía está cargando sus productos."}
           </p>
         )}
         {groups.map((group) => (
