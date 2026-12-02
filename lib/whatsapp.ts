@@ -1,11 +1,10 @@
 import { ADS_CONFIG, STORE_CONFIG, type PaymentMethod } from "@/data/menu";
 import { money } from "@/lib/utils";
-import type { CartItem } from "@/context/CartContext";
+import type { CartStore } from "@/context/CartContext";
 
 export interface OrderData {
   orderNumber: string;
-  restaurantName: string;
-  items: CartItem[];
+  stores: CartStore[];
   subtotal: number;
   deliveryFee: number;
   total: number;
@@ -38,13 +37,19 @@ export function nextOrderNumber(): string {
 export function buildOrderMessage(o: OrderData): string {
   const lines: string[] = [];
   lines.push(`🛵 *NUEVO PEDIDO ${o.orderNumber}*`);
-  lines.push(`🏪 *Local:* ${o.restaurantName}`);
+  if (o.stores.length > 1) {
+    lines.push(`🏪 *Pedido en ${o.stores.length} locales* (recoger en cada uno)`);
+  }
   lines.push("");
-  lines.push("*Detalle:*");
-  o.items.forEach((it) => {
-    lines.push(`• ${it.quantity} x ${it.name} — ${money(it.price * it.quantity)}`);
+  o.stores.forEach((store, n) => {
+    const prefix = o.stores.length > 1 ? `${n + 1}. ` : "";
+    lines.push(`🏪 *${prefix}${store.storeName}*`);
+    store.items.forEach((it) => {
+      lines.push(`• ${it.quantity} x ${it.name} — ${money(it.price * it.quantity)}`);
+    });
+    if (o.stores.length > 1) lines.push(`_Subtotal ${store.storeName}: ${money(store.subtotal)}_`);
+    lines.push("");
   });
-  lines.push("");
   lines.push(`Subtotal: ${money(o.subtotal)}`);
   lines.push(`Envío (${o.zoneName}): ${money(o.deliveryFee)}`);
   lines.push(`*TOTAL: ${money(o.total)}*`);
