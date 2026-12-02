@@ -88,11 +88,15 @@ export default function CheckoutSheet() {
     let orderNumber = "";
     if (supabaseEnabled) {
       try {
-        const n = await rpc<number>("create_order", {
-          // Si el pedido es de una sola tienda se guarda con ella; si son varias, sin tienda
-          p_business_id: cart.stores.length === 1 ? cart.stores[0].storeId : null,
+        // Se guarda el pedido y una copia para cada tienda (les suena la alerta en su panel)
+        const n = await rpc<number>("create_order_v2", {
           p_customer_name: name.trim(),
           p_total: total,
+          p_stores: cart.stores.map((s) => ({
+            store_id: s.storeId,
+            subtotal: s.subtotal,
+            items: s.items.map((i) => ({ name: i.name, quantity: i.quantity, price: i.price })),
+          })),
         });
         if (typeof n === "number" && n > 0) orderNumber = `#${STORE_CONFIG.orderPrefix}-${n}`;
       } catch {
