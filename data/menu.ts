@@ -54,6 +54,13 @@ export interface Restaurant {
   closeHour: string; // "HH:MM" en 24 h
   deliveryTime: string; // ej. "25-35 min"
   dishes: Dish[];
+  promotions?: Promotion[]; // beneficios del local (los edita el propio negocio)
+}
+
+export interface Promotion {
+  id: string;
+  title: string;
+  description: string;
 }
 
 export interface DeliveryZone {
@@ -222,7 +229,7 @@ export interface RankingCustomer {
 export const RANKING_CONFIG = {
   enabled: true,
   month: "Diciembre 2026",
-  rule: "Cada pedido entregado suma 1 punto. Al cierre del mes, los 5 clientes con más pedidos ganan.",
+  rule: "Cada pedido que haces con tu cuenta iniciada suma 1 punto. Al cierre del mes, los 5 clientes con más pedidos ganan.",
   /** Premio de cada puesto, del 1.º al 5.º. */
   prizes: [
     "Premio sorpresa",
