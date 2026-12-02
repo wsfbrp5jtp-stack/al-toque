@@ -34,7 +34,10 @@ export default function CheckoutSheet() {
   const clearToast = useCallback(() => setToast(null), []);
 
   const zone = DELIVERY_ZONES.find((z) => z.id === zoneId);
-  const deliveryFee = zone?.fee ?? 0;
+  // Envío según el barrio + recargo por cada tienda adicional (parada extra)
+  const extraStops = Math.max(cart.stores.length - 1, 0);
+  const extraStopsFee = extraStops * STORE_CONFIG.extraStopFee;
+  const deliveryFee = (zone?.fee ?? 0) + extraStopsFee;
   const total = cart.subtotal + deliveryFee;
   const bank = STORE_CONFIG.paymentMethods.find((b) => b.id === bankId);
   const cashNumber = Number(cash.replace(",", "."));
@@ -101,6 +104,9 @@ export default function CheckoutSheet() {
       stores: cart.stores,
       subtotal: cart.subtotal,
       deliveryFee,
+      zoneFee: zone!.fee,
+      extraStops,
+      extraStopsFee,
       total,
       customerName: name.trim(),
       zoneName: zone!.name,
@@ -352,7 +358,13 @@ export default function CheckoutSheet() {
         <div className="border-t border-brand-sand bg-white px-4 pb-5 pt-3">
           <div className="space-y-1 text-sm">
             <Row label="Subtotal" value={money(cart.subtotal)} />
-            <Row label={zone ? `Envío (${zone.name})` : "Envío"} value={zone ? money(deliveryFee) : "Elige tu barrio"} />
+            <Row label={zone ? `Envío (${zone.name})` : "Envío"} value={zone ? money(zone.fee) : "Elige tu barrio"} />
+            {extraStops > 0 && (
+              <Row
+                label={`${extraStops} ${extraStops === 1 ? "parada adicional" : "paradas adicionales"} (${money(STORE_CONFIG.extraStopFee)} c/u)`}
+                value={money(extraStopsFee)}
+              />
+            )}
             <Row label="Total" value={money(total)} strong />
           </div>
           {supabaseEnabled && auth.ready && !auth.session && (
