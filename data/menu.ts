@@ -14,16 +14,100 @@
 
 /* ------------------------------- TIPOS ------------------------------ */
 
-export type Category = "Hamburguesas" | "Pollo" | "Comida Típica" | "Bebidas";
+/** Tipos de negocio que se pueden registrar en Al Toque. */
+export type BusinessKind = "restaurante" | "supermercado" | "licoreria" | "ferreteria";
 
-/** Categorías que aparecen como filtros en la pantalla de inicio. */
-export const CATEGORIES: ("Todos" | Category)[] = [
-  "Todos",
-  "Hamburguesas",
-  "Pollo",
-  "Comida Típica",
-  "Bebidas",
+export interface BusinessKindInfo {
+  id: BusinessKind;
+  label: string; // singular: "Supermercado"
+  plural: string; // para los filtros: "Supermercados"
+  item: string; // cómo se llama lo que vende: "plato" / "producto"
+  items: string; // plural: "platos" / "productos"
+  menuTitle: string; // pestaña del panel: "Menú y precios"
+  example: string; // ejemplo de nombre de negocio
+  about: string; // ejemplo de descripción corta del local
+  itemExample: string; // ejemplo de nombre de producto
+  itemDetail: string; // ejemplo de descripción de producto
+  /** Categorías sugeridas para organizar lo que vende. */
+  categories: string[];
+  /** Aviso que ven los clientes en la página del local (opcional). */
+  notice?: string;
+}
+
+export const BUSINESS_KINDS: BusinessKindInfo[] = [
+  {
+    id: "restaurante",
+    label: "Restaurante",
+    plural: "Restaurantes",
+    item: "plato",
+    items: "platos",
+    menuTitle: "Menú y precios",
+    example: "Pizzería Roma",
+    about: "Hamburguesas a la parrilla, papas y combos.",
+    itemExample: "Hamburguesa doble",
+    itemDetail: "Doble carne, queso cheddar y tocino.",
+    categories: ["Hamburguesas", "Pollo", "Comida Típica", "Pizzas", "Mariscos", "Postres", "Bebidas"],
+  },
+  {
+    id: "supermercado",
+    label: "Supermercado",
+    plural: "Supermercados",
+    item: "producto",
+    items: "productos",
+    menuTitle: "Productos y precios",
+    example: "Comisariato El Ahorro",
+    about: "Víveres, lácteos, frutas y productos de limpieza.",
+    itemExample: "Arroz 2 kg",
+    itemDetail: "Funda de 2 kg, grano largo.",
+    categories: [
+      "Abarrotes",
+      "Lácteos y huevos",
+      "Carnes y embutidos",
+      "Frutas y verduras",
+      "Panadería",
+      "Bebidas",
+      "Snacks y dulces",
+      "Limpieza",
+      "Cuidado personal",
+      "Bebés y mascotas",
+    ],
+  },
+  {
+    id: "licoreria",
+    label: "Licorería",
+    plural: "Licorerías",
+    item: "producto",
+    items: "productos",
+    menuTitle: "Productos y precios",
+    example: "Licorería La Esquina",
+    about: "Cervezas heladas, licores, hielo y snacks.",
+    itemExample: "Cerveza 6 pack",
+    itemDetail: "6 botellas de 330 ml, bien heladas.",
+    categories: ["Cervezas", "Whisky", "Ron", "Vodka", "Aguardiente", "Vinos", "Gaseosas y aguas", "Hielo y snacks"],
+    notice: "Venta solo a mayores de 18 años. El motorizado pedirá tu cédula al entregar.",
+  },
+  {
+    id: "ferreteria",
+    label: "Ferretería",
+    plural: "Ferreterías",
+    item: "producto",
+    items: "productos",
+    menuTitle: "Productos y precios",
+    example: "Ferretería El Constructor",
+    about: "Herramientas, electricidad, plomería y pintura.",
+    itemExample: "Martillo 16 oz",
+    itemDetail: "Mango de fibra de vidrio.",
+    categories: ["Herramientas", "Electricidad", "Plomería", "Pintura", "Construcción", "Tornillería", "Jardín", "Hogar"],
+  },
 ];
+
+/** Datos del tipo de negocio (si no se conoce, se trata como restaurante). */
+export function kindInfo(kind: string | null | undefined): BusinessKindInfo {
+  return BUSINESS_KINDS.find((k) => k.id === kind) ?? BUSINESS_KINDS[0];
+}
+
+/** Categoría de un producto o plato (texto libre, ej. "Hamburguesas", "Cervezas"). */
+export type Category = string;
 
 export interface PaymentMethod {
   id: string;
@@ -46,6 +130,7 @@ export interface Dish {
 
 export interface Restaurant {
   id: string; // se usa en la URL: /restaurante/<id>
+  kind?: BusinessKind; // tipo de negocio (si falta, es restaurante)
   name: string;
   description: string;
   image: string;
