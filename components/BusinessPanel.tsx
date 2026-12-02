@@ -1,0 +1,626 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { CATEGORIES } from "@/data/menu";
+import { useAuth } from "@/context/AuthContext";
+import { useBusiness, type BusinessRow, type DishRow, type PromotionRow } from "@/lib/data";
+import { db, friendlyError, uploadImage } from "@/lib/supabase";
+import SmartImage from "@/components/SmartImage";
+import Toast from "@/components/Toast";
+import {
+  Card,
+  Field,
+  LoadingScreen,
+  Notice,
+  PageTop,
+  PrimaryButton,
+  SecondaryButton,
+  Select,
+  Spinner,
+  TextArea,
+  TextInput,
+} from "@/components/ui";
+
+type Tab = "local" | "menu" | "beneficios";
+const DISH_CATEGORIES = CATEGORIES.filter((c) => c !== "Todos");
+
+export default function BusinessPanel() {
+  const auth = useAuth();
+  const [queryId, setQueryId] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("menu");
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    setQueryId(new URLSearchParams(window.location.search).get("id"));
+  }, []);
+
+  const isAdmin = auth.profile?.role === "admin";
+  const businessId = isAdmin && queryId ? queryId : auth.businessId;
+  const { business, loading, error, reload, setBusiness } = useBusiness(businessId);
+
+  if (!auth.ready) return <LoadingScreen />;
+  if (!auth.session) return <NeedLogin />;
+  if (!businessId)
+    return (
+      <main className="page-enter px-4 pb-8 pt-4">
+        <PageTop title="Mi negocio" />
+        <Notice>
+          {isAdmin ? "Elige un negocio desde el panel de administración." : "Tu cuenta es de cliente, no tiene un negocio."}
+        </Notice>
+      </main>
+    );
+  if (loading && !business) return <LoadingScreen text="Cargando tu negocio…" />;
+  if (!business)
+    return (
+      <main className="page-enter px-4 pb-8 pt-4">
+        <PageTop title="Mi negocio" />
+        <Notice tone="error">{error ?? "No encontramos tu negocio."}</Notice>
+      </main>
+    );
+
+  return (
+    <main className="page-enter px-4 pb-10 pt-4">
+      <PageTop title={business.name} back={isAdmin ? "/admin" : "/cuenta"} />
+
+      <StatusBanner business={business} />
+
+      {/* Pestañas */}
+      <div className="sticky top-0 z-20 -mx-4 mb-4 bg-brand-cream/95 px-4 py-2 backdrop-blur">
+        <div className="grid grid-cols-3 rounded-full bg-brand-sand p-1" role="tablist">
+          {(
+            [
+              ["menu", "Menú y precios"],
+              ["beneficios", "Beneficios"],
+              ["local", "Mi local"],
+            ] as [Tab, string][]
+          ).map(([t, label]) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => setTab(t)}
+              className={`h-10 rounded-full px-1 text-[13px] font-bold transition ${
+                tab === t ? "bg-white text-brand-cocoa shadow-card" : "text-brand-ink/60"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === "menu" && <MenuTab business={business} reload={reload} notify={setToast} />}
+      {tab === "beneficios" && <PromosTab business={business} reload={reload} notify={setToast} />}
+      {tab === "local" && <LocalTab business={business} onSaved={setBusiness} notify={setToast} />}
+
+      <Toast message={toast} onDone={() => setToast(null)} />
+    </main>
+  );
+}
+
+function NeedLogin() {
+  return (
+    <main className="page-enter px-4 pb-8 pt-4">
+      <PageTop title="Mi negocio" />
+      <Card className="space-y-3">
+        <p className="text-brand-ink/75">Inicia sesión con tu cuenta de negocio para editar tu menú.</p>
+        <Link href="/entrar" className="flex h-12 items-center justify-center rounded-full bg-brand-cocoa font-bold text-white">
+          Iniciar sesión
+        </Link>
+      </Card>
+    </main>
+  );
+}
+
+function StatusBanner({ business }: { business: BusinessRow }) {
+  if (business.status === "aprobado")
+    return (
+      <div className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-emerald-100 px-3 py-2 text-sm text-emerald-900">
+        <span>✓ Tu negocio está publicado en Al Toque.</span>
+        <Link href={`/restaurante/${business.id}`} className="shrink-0 font-bold underline">
+          Ver
+        </Link>
+      </div>
+    );
+  if (business.status === "rechazado")
+    return (
+      <div className="mb-3">
+        <Notice tone="error">Tu negocio no fue aprobado. Escríbenos por WhatsApp para revisarlo.</Notice>
+      </div>
+    );
+  return (
+    <div className="mb-3">
+      <Notice tone="warn">
+        Tu negocio está <b>en revisión</b>. Ya puedes armar tu menú: aparecerá en la app cuando lo aprobemos.
+      </Notice>
+    </div>
+  );
+}
+
+/* --------------------------------- MENÚ --------------------------------- */
+
+function MenuTab({
+  business,
+  reload,
+  notify,
+}: {
+  business: BusinessRow;
+  reload: () => Promise<void>;
+  notify: (m: string) => void;
+}) {
+  const [editing, setEditing] = useState<DishRow | "new" | null>(null);
+  const dishes = [...(business.dishes ?? [])].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name));
+
+  if (editing)
+    return (
+      <DishForm
+        businessId={business.id}
+        dish={editing === "new" ? null : editing}
+        nextSort={(dishes.length ? dishes[dishes.length - 1].sort : 0) + 10}
+        onCancel={() => setEditing(null)}
+        onSaved={async (msg) => {
+          setEditing(null);
+          notify(msg);
+          await reload();
+        }}
+      />
+    );
+
+  return (
+    <div className="space-y-3">
+      <PrimaryButton type="button" onClick={() => setEditing("new")}>
+        + Agregar plato
+      </PrimaryButton>
+
+      {dishes.length === 0 && <Notice>Todavía no tienes platos. Agrega el primero.</Notice>}
+
+      <ul className="space-y-3">
+        {dishes.map((d) => (
+          <DishRowItem key={d.id} dish={d} onEdit={() => setEditing(d)} reload={reload} notify={notify} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function DishRowItem({
+  dish,
+  onEdit,
+  reload,
+  notify,
+}: {
+  dish: DishRow;
+  onEdit: () => void;
+  reload: () => Promise<void>;
+  notify: (m: string) => void;
+}) {
+  const [price, setPrice] = useState(Number(dish.price).toFixed(2));
+  const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const changed = Number(price.replace(",", ".")) !== Number(dish.price);
+
+  async function savePrice() {
+    const value = Number(price.replace(",", "."));
+    if (Number.isNaN(value) || value < 0) return notify("Escribe un precio válido");
+    setBusy(true);
+    try {
+      await db(`dishes?id=eq.${dish.id}`, { method: "PATCH", body: { price: value } });
+      notify("Precio actualizado");
+      await reload();
+    } catch (e) {
+      notify(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggle() {
+    setBusy(true);
+    try {
+      await db(`dishes?id=eq.${dish.id}`, { method: "PATCH", body: { available: !dish.available } });
+      notify(dish.available ? "Plato ocultado" : "Plato disponible");
+      await reload();
+    } catch (e) {
+      notify(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    setBusy(true);
+    try {
+      await db(`dishes?id=eq.${dish.id}`, { method: "DELETE" });
+      notify("Plato eliminado");
+      await reload();
+    } catch (e) {
+      notify(friendlyError(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className={`rounded-2xl bg-white p-3 shadow-card ${dish.available ? "" : "opacity-70"}`}>
+      <div className="flex gap-3">
+        <SmartImage src={dish.image} alt={dish.name} className="h-16 w-16 shrink-0 rounded-xl" />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold leading-tight">{dish.name}</p>
+          <p className="text-xs text-brand-ink/60">
+            {dish.category} · {dish.available ? "Disponible" : "Oculto"}
+          </p>
+          <div className="mt-2 flex items-center gap-2">
+            <label className="flex h-10 items-center rounded-xl border-2 border-brand-sand bg-white pl-2">
+              <span className="text-brand-ink/60">$</span>
+              <input
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                inputMode="decimal"
+                aria-label={`Precio de ${dish.name}`}
+                className="h-full w-20 bg-transparent px-1 text-base font-bold outline-none"
+              />
+            </label>
+            {changed && (
+              <button
+                type="button"
+                onClick={savePrice}
+                disabled={busy}
+                className="h-10 rounded-full bg-brand-cocoa px-3 text-sm font-bold text-white disabled:opacity-60"
+              >
+                Guardar
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <SecondaryButton type="button" onClick={onEdit}>
+          Editar
+        </SecondaryButton>
+        <SecondaryButton type="button" onClick={toggle} disabled={busy}>
+          {dish.available ? "Ocultar" : "Mostrar"}
+        </SecondaryButton>
+        {confirmDelete ? (
+          <>
+            <button
+              type="button"
+              onClick={remove}
+              disabled={busy}
+              className="h-11 rounded-full bg-red-600 px-4 text-sm font-bold text-white disabled:opacity-60"
+            >
+              Sí, eliminar
+            </button>
+            <SecondaryButton type="button" onClick={() => setConfirmDelete(false)}>
+              No
+            </SecondaryButton>
+          </>
+        ) : (
+          <SecondaryButton type="button" onClick={() => setConfirmDelete(true)} className="!text-red-700">
+            Eliminar
+          </SecondaryButton>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function DishForm({
+  businessId,
+  dish,
+  nextSort,
+  onCancel,
+  onSaved,
+}: {
+  businessId: string;
+  dish: DishRow | null;
+  nextSort: number;
+  onCancel: () => void;
+  onSaved: (msg: string) => Promise<void>;
+}) {
+  const [name, setName] = useState(dish?.name ?? "");
+  const [description, setDescription] = useState(dish?.description ?? "");
+  const [price, setPrice] = useState(dish ? Number(dish.price).toFixed(2) : "");
+  const [category, setCategory] = useState(dish?.category ?? DISH_CATEGORIES[0]);
+  const [image, setImage] = useState(dish?.image ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const value = Number(price.replace(",", "."));
+    if (name.trim().length < 2) return setError("Escribe el nombre del plato.");
+    if (!price || Number.isNaN(value) || value < 0) return setError("Escribe un precio válido.");
+    setBusy(true);
+    setError(null);
+    const body = { name: name.trim(), description: description.trim(), price: value, category, image };
+    try {
+      if (dish) await db(`dishes?id=eq.${dish.id}`, { method: "PATCH", body });
+      else await db("dishes", { method: "POST", body: { ...body, business_id: businessId, sort: nextSort } });
+      await onSaved(dish ? "Plato actualizado" : "Plato agregado");
+    } catch (err) {
+      setError(friendlyError(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <h2 className="mb-3 font-display text-lg font-bold">{dish ? "Editar plato" : "Nuevo plato"}</h2>
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <ImagePicker businessId={businessId} value={image} onChange={setImage} label="Foto del plato" />
+        <Field label="Nombre">
+          <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Hamburguesa doble" />
+        </Field>
+        <Field label="Descripción" hint="Ingredientes o tamaño. Corto y claro.">
+          <TextArea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Doble carne, queso cheddar y tocino." />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Precio ($)">
+            <TextInput value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="4.50" />
+          </Field>
+          <Field label="Categoría">
+            <Select value={category} onChange={(e) => setCategory(e.target.value)}>
+              {DISH_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        {error && <Notice tone="error">{error}</Notice>}
+        <div className="flex gap-2">
+          <SecondaryButton type="button" onClick={onCancel} className="flex-1">
+            Cancelar
+          </SecondaryButton>
+          <PrimaryButton type="submit" loading={busy} className="flex-[2]">
+            Guardar
+          </PrimaryButton>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+/* ------------------------------ BENEFICIOS ------------------------------ */
+
+function PromosTab({
+  business,
+  reload,
+  notify,
+}: {
+  business: BusinessRow;
+  reload: () => Promise<void>;
+  notify: (m: string) => void;
+}) {
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [busy, setBusy] = useState(false);
+  const promos = business.promotions ?? [];
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    if (title.trim().length < 3) return notify("Escribe el beneficio");
+    setBusy(true);
+    try {
+      await db("promotions", {
+        method: "POST",
+        body: { business_id: business.id, title: title.trim(), description: description.trim() },
+      });
+      setTitle("");
+      setDescription("");
+      notify("Beneficio agregado");
+      await reload();
+    } catch (err) {
+      notify(friendlyError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function update(p: PromotionRow, body: Partial<PromotionRow>, msg: string) {
+    try {
+      await db(`promotions?id=eq.${p.id}`, { method: "PATCH", body });
+      notify(msg);
+      await reload();
+    } catch (err) {
+      notify(friendlyError(err));
+    }
+  }
+
+  async function remove(p: PromotionRow) {
+    try {
+      await db(`promotions?id=eq.${p.id}`, { method: "DELETE" });
+      notify("Beneficio eliminado");
+      await reload();
+    } catch (err) {
+      notify(friendlyError(err));
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <Card>
+        <h2 className="mb-1 font-display text-lg font-bold">Nuevo beneficio</h2>
+        <p className="mb-3 text-sm text-brand-ink/65">Aparece en tu menú para atraer clientes.</p>
+        <form onSubmit={add} className="space-y-3" noValidate>
+          <Field label="Beneficio">
+            <TextInput value={title} onChange={(e) => setTitle(e.target.value)} placeholder="2x1 en hamburguesas los martes" />
+          </Field>
+          <Field label="Detalle (opcional)">
+            <TextInput value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Válido de 17:00 a 20:00." />
+          </Field>
+          <PrimaryButton type="submit" loading={busy}>
+            Agregar beneficio
+          </PrimaryButton>
+        </form>
+      </Card>
+
+      {promos.length === 0 && <Notice>Aún no tienes beneficios publicados.</Notice>}
+      <ul className="space-y-3">
+        {promos.map((p) => (
+          <li key={p.id} className={`rounded-2xl bg-white p-3 shadow-card ${p.active ? "" : "opacity-70"}`}>
+            <p className="font-semibold">{p.title}</p>
+            {p.description && <p className="text-sm text-brand-ink/65">{p.description}</p>}
+            <p className="mt-1 text-xs text-brand-ink/50">{p.active ? "Visible para clientes" : "Pausado"}</p>
+            <div className="mt-2 flex gap-2">
+              <SecondaryButton type="button" onClick={() => update(p, { active: !p.active }, p.active ? "Beneficio pausado" : "Beneficio activo")}>
+                {p.active ? "Pausar" : "Activar"}
+              </SecondaryButton>
+              <SecondaryButton type="button" onClick={() => remove(p)} className="!text-red-700">
+                Eliminar
+              </SecondaryButton>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/* ------------------------------- MI LOCAL ------------------------------- */
+
+function LocalTab({
+  business,
+  onSaved,
+  notify,
+}: {
+  business: BusinessRow;
+  onSaved: (b: BusinessRow) => void;
+  notify: (m: string) => void;
+}) {
+  const [form, setForm] = useState({
+    name: business.name,
+    description: business.description,
+    image: business.image,
+    schedule: business.schedule,
+    open_hour: business.open_hour,
+    close_hour: business.close_hour,
+    delivery_time: business.delivery_time,
+    phone: business.phone,
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (form.name.trim().length < 2) return setError("Escribe el nombre del negocio.");
+    setBusy(true);
+    setError(null);
+    try {
+      const rows = await db<BusinessRow[]>(`businesses?id=eq.${business.id}`, {
+        method: "PATCH",
+        body: { ...form, name: form.name.trim(), description: form.description.trim() },
+        returnRows: true,
+      });
+      if (rows[0]) onSaved({ ...business, ...rows[0], dishes: business.dishes, promotions: business.promotions });
+      notify("Datos guardados");
+    } catch (err) {
+      setError(friendlyError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <ImagePicker businessId={business.id} value={form.image} onChange={set("image")} label="Foto o logo del local" wide />
+        <Field label="Nombre del negocio">
+          <TextInput value={form.name} onChange={(e) => set("name")(e.target.value)} />
+        </Field>
+        <Field label="Descripción corta" hint="Ej: Hamburguesas a la parrilla, papas y combos.">
+          <TextArea value={form.description} onChange={(e) => set("description")(e.target.value)} />
+        </Field>
+        <Field label="Horario (texto que ven los clientes)">
+          <TextInput value={form.schedule} onChange={(e) => set("schedule")(e.target.value)} placeholder="Lun a Dom · 12:00 – 22:00" />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Abre a las">
+            <TextInput type="time" value={form.open_hour} onChange={(e) => set("open_hour")(e.target.value)} />
+          </Field>
+          <Field label="Cierra a las">
+            <TextInput type="time" value={form.close_hour} onChange={(e) => set("close_hour")(e.target.value)} />
+          </Field>
+        </div>
+        <Field label="Tiempo de entrega">
+          <TextInput value={form.delivery_time} onChange={(e) => set("delivery_time")(e.target.value)} placeholder="25-35 min" />
+        </Field>
+        <Field label="Celular del negocio">
+          <TextInput value={form.phone} onChange={(e) => set("phone")(e.target.value)} type="tel" inputMode="tel" />
+        </Field>
+        {error && <Notice tone="error">{error}</Notice>}
+        <PrimaryButton type="submit" loading={busy}>
+          Guardar cambios
+        </PrimaryButton>
+      </form>
+    </Card>
+  );
+}
+
+/* ------------------------------ SUBIR FOTOS ----------------------------- */
+
+function ImagePicker({
+  businessId,
+  value,
+  onChange,
+  label,
+  wide = false,
+}: {
+  businessId: string;
+  value: string;
+  onChange: (url: string) => void;
+  label: string;
+  wide?: boolean;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return setError("Elige una imagen (JPG o PNG).");
+    if (file.size > 5 * 1024 * 1024) return setError("La imagen pesa más de 5 MB.");
+    setBusy(true);
+    setError(null);
+    try {
+      onChange(await uploadImage(businessId, file));
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  return (
+    <div>
+      <span className="mb-1 block text-sm font-semibold text-brand-ink">{label}</span>
+      <button
+        type="button"
+        onClick={() => input.current?.click()}
+        className={`relative block w-full overflow-hidden rounded-xl border-2 border-dashed border-brand-kraft ${wide ? "h-36" : "h-32"}`}
+      >
+        <SmartImage key={value} src={value} alt={label} placeholderLabel="Toca para subir una foto" className="h-full w-full" />
+        {busy && (
+          <span className="absolute inset-0 flex items-center justify-center gap-2 bg-white/80 font-semibold text-brand-cocoa">
+            <Spinner /> Subiendo…
+          </span>
+        )}
+      </button>
+      <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+      <div className="mt-1 flex items-center justify-between text-xs">
+        <span className="text-brand-ink/60">JPG o PNG, máximo 5 MB.</span>
+        {value && (
+          <button type="button" onClick={() => onChange("")} className="font-semibold text-red-700">
+            Quitar foto
+          </button>
+        )}
+      </div>
+      {error && <span className="mt-1 block text-xs font-semibold text-red-700">{error}</span>}
+    </div>
+  );
+}
+
