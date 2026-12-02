@@ -4,6 +4,7 @@ import { Fragment, useMemo, useState } from "react";
 import { ADS_CONFIG, CATEGORIES, RESTAURANTS, type Category } from "@/data/menu";
 import { normalize } from "@/lib/utils";
 import AdCard from "@/components/AdCard";
+import BannerCarousel from "@/components/BannerCarousel";
 import RestaurantCard from "@/components/RestaurantCard";
 
 type Filter = "Todos" | Category;
@@ -29,7 +30,7 @@ export default function HomeView() {
 
   return (
     <main className="space-y-5 px-4 pb-6">
-      <AdCard ad={ADS_CONFIG.topBanner} variant="banner" />
+      <BannerCarousel ads={ADS_CONFIG.topBanners} seconds={ADS_CONFIG.topBannerSeconds} />
 
       {/* Buscador */}
       <label className="relative block">
