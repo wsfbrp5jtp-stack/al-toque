@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import Link from "next/link";
+import { useAuth } from "@/context/AuthContext";
 import Logo from "@/components/Logo";
 import Toast from "@/components/Toast";
 import { STORE_CONFIG } from "@/data/menu";
@@ -10,6 +11,8 @@ import { copyText } from "@/lib/clipboard";
 /** Encabezado con logo, nombre y botón para compartir la web. */
 export default function Header() {
   const [toast, setToast] = useState<string | null>(null);
+  const auth = useAuth();
+  const initial = (auth.profile?.full_name || auth.session?.user.email || "").trim().charAt(0).toUpperCase();
   const clearToast = useCallback(() => setToast(null), []);
 
   async function share() {
@@ -69,6 +72,25 @@ export default function Header() {
         </svg>
         <span className="hidden min-[420px]:inline">Compartir</span>
       </button>
+      {auth.enabled && (
+        <Link
+          href={auth.session ? "/cuenta" : "/entrar"}
+          aria-label={auth.session ? "Mi cuenta" : "Iniciar sesión o crear cuenta"}
+          title={auth.session ? "Mi cuenta" : "Entrar"}
+          className={`flex h-11 w-11 items-center justify-center rounded-full shadow-card active:scale-95 ${
+            auth.session ? "bg-brand-cocoa font-display text-lg font-extrabold text-white" : "bg-white text-brand-cocoa"
+          }`}
+        >
+          {auth.session && initial ? (
+            initial
+          ) : (
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="8" r="4" stroke="currentColor" strokeWidth="2" />
+              <path d="M4 21a8 8 0 0 1 16 0" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          )}
+        </Link>
+      )}
       </div>
       <Toast message={toast} onDone={clearToast} />
     </header>
