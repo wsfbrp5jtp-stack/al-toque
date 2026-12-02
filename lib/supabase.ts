@@ -105,6 +105,7 @@ export interface SignUpMeta {
   full_name: string;
   phone: string;
   business_name?: string;
+  business_kind?: string;
 }
 
 /** Crea la cuenta. Si el proyecto pide confirmar el correo, devuelve session = null. */
