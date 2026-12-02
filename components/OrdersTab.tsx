@@ -107,10 +107,11 @@ export function useStoreOrders(businessId: string) {
       const ok = await unlockAlerts();
       setAlertsOn(ok);
       setNeedsTap(!ok);
+      setPush(await subscribePush(businessId));
     };
     window.addEventListener("pointerdown", onTap, { once: true });
     return () => window.removeEventListener("pointerdown", onTap);
-  }, []);
+  }, [businessId]);
 
   const pending = orders.filter((o) => o.status === "nuevo").length;
 
