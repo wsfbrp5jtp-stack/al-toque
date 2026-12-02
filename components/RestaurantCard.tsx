@@ -1,11 +1,12 @@
 import Link from "next/link";
-import type { Restaurant } from "@/data/menu";
+import { kindInfo, type Restaurant } from "@/data/menu";
+import KindIcon from "@/components/KindIcon";
 import SmartImage from "@/components/SmartImage";
 import OpenBadge from "@/components/OpenBadge";
 
 interface Props {
   restaurant: Restaurant;
-  /** Platos que coinciden con la búsqueda (opcional). */
+  /** Productos que coinciden con la búsqueda (opcional). */
   matches?: string[];
 }
 
@@ -28,6 +29,9 @@ export default function RestaurantCard({ restaurant, matches = [] }: Props) {
         </div>
         <p className="mt-0.5 text-sm text-brand-ink/70">{restaurant.description}</p>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-brand-cocoa">
+          <span className="flex items-center gap-1">
+            <KindIcon kind={kindInfo(restaurant.kind).id} size={14} /> {kindInfo(restaurant.kind).label}
+          </span>
           <span className="flex items-center gap-1">
             <ClockIcon /> {restaurant.schedule}
           </span>
