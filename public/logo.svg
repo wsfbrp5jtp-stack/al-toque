@@ -1,19 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Al Toque">
-  <!-- Líneas de velocidad -->
-  <g stroke="#F4A6AC" stroke-width="3" stroke-linecap="round">
-    <path d="M3 22h9" />
-    <path d="M6 29h7" />
+  <!-- Asa de la bolsa -->
+  <path d="M23 24V15a9 9 0 0 1 18 0v9" fill="none" stroke="#1D1D1F" stroke-width="4.2" stroke-linecap="round" />
+  <!-- Cuerpo de la bolsa -->
+  <path d="M14 22h36l3.5 38h-43z" fill="#E63946" />
+  <!-- Doblez superior -->
+  <path d="M14 22h36l-3 5H17z" fill="#C92A3A" />
+  <!-- Sello "at" -->
+  <circle cx="32" cy="43" r="11.5" fill="#1D1D1F" />
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round">
+    <!-- a -->
+    <circle cx="27.6" cy="44.4" r="3.4" stroke-width="2.6" />
+    <path d="M31.3 40.8v7.2" stroke-width="2.6" />
+    <!-- t -->
+    <path d="M36 37.4v8.2a2.3 2.3 0 0 0 2.3 2.3h0.6" stroke-width="2.6" />
+    <path d="M34 40.8h4.8" stroke-width="2.4" />
   </g>
-  <!-- Caja de reparto -->
-  <rect x="15" y="13" width="17" height="14" rx="3" fill="#E63946" />
-  <path d="M19 18h9" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" />
-  <!-- Asiento y cuerpo de la moto -->
-  <path d="M14 30h20" stroke="#E63946" stroke-width="5" stroke-linecap="round" />
-  <path d="M18 31c0 7 5 10 12 10h10l7-15" fill="none" stroke="#E63946" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
-  <!-- Manubrio -->
-  <path d="M47 26l-3-7h-4" fill="none" stroke="#1D1D1F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-  <!-- Ruedas -->
-  <circle cx="17" cy="45" r="7.5" fill="#FFFFFF" stroke="#1D1D1F" stroke-width="4.5" />
-  <circle cx="50" cy="45" r="7.5" fill="#FFFFFF" stroke="#1D1D1F" stroke-width="4.5" />
-  <path d="M47 26l3 19" stroke="#E63946" stroke-width="4" stroke-linecap="round" />
 </svg>
