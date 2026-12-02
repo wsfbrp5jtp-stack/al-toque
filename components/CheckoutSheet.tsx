@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ADS_CONFIG, DELIVERY_ZONES, STORE_CONFIG } from "@/data/menu";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
-import { rpc, supabaseEnabled } from "@/lib/supabase";
+import { callFunction, rpc, supabaseEnabled } from "@/lib/supabase";
 import Link from "next/link";
 import { money } from "@/lib/utils";
 import { copyText } from "@/lib/clipboard";
@@ -98,7 +98,13 @@ export default function CheckoutSheet() {
             items: s.items.map((i) => ({ name: i.name, quantity: i.quantity, price: i.price })),
           })),
         });
-        if (typeof n === "number" && n > 0) orderNumber = `#${STORE_CONFIG.orderPrefix}-${n}`;
+        if (typeof n === "number" && n > 0) {
+          orderNumber = `#${STORE_CONFIG.orderPrefix}-${n}`;
+          // Avisa al teléfono de cada negocio (suena y vibra aunque tenga la página cerrada)
+          callFunction("pedido-push", { order_number: n }).catch(() => {
+            /* si falla, igual le suena en el panel abierto */
+          });
+        }
       } catch {
         /* sin conexión con la base: se usa el número local */
       }
