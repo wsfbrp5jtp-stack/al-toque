@@ -128,6 +128,9 @@ export interface Dish {
   image: string; // ruta en /public o "" para el recuadro de reemplazo
 }
 
+/** "auto" = según el horario · "abierto" / "cerrado" = lo puso el negocio a mano */
+export type OpenMode = "auto" | "abierto" | "cerrado";
+
 export interface Restaurant {
   id: string; // se usa en la URL: /restaurante/<id>
   kind?: BusinessKind; // tipo de negocio (si falta, es restaurante)
@@ -137,6 +140,7 @@ export interface Restaurant {
   schedule: string; // texto visible del horario
   openHour: string; // "HH:MM" en 24 h, para saber si está abierto
   closeHour: string; // "HH:MM" en 24 h
+  openMode?: OpenMode; // lo decide el negocio: según horario, abierto o cerrado
   deliveryTime: string; // ej. "25-35 min"
   dishes: Dish[];
   promotions?: Promotion[]; // beneficios del local (los edita el propio negocio)
