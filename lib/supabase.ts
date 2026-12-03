@@ -101,7 +101,7 @@ async function authRequest(path: string, body: unknown, token?: string) {
 }
 
 export interface SignUpMeta {
-  role: "cliente" | "negocio";
+  role: "cliente" | "negocio" | "motorizado";
   full_name: string;
   phone: string;
   business_name?: string;
