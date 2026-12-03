@@ -10,8 +10,15 @@ export function getRestaurant(id: string): Restaurant | undefined {
   return RESTAURANTS.find((r) => r.id === id);
 }
 
-/** Indica si el local está abierto ahora según su openHour / closeHour. */
+/** El negocio puso "Cerrado" en su panel: no recibe pedidos. */
+export function isClosedByOwner(r: Restaurant): boolean {
+  return r.openMode === "cerrado";
+}
+
+/** Indica si el local está abierto ahora (lo que puso el negocio, o si no, su horario). */
 export function isOpenNow(r: Restaurant, now: Date = new Date()): boolean {
+  if (r.openMode === "abierto") return true;
+  if (r.openMode === "cerrado") return false;
   const toMin = (hhmm: string) => {
     const [h, m] = hhmm.split(":").map(Number);
     return h * 60 + (m || 0);
