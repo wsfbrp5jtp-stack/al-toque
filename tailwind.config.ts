@@ -11,12 +11,19 @@ const config: Config = {
     extend: {
       colors: {
         brand: {
-          cream: "#F4F4F5", // fondo gris claro
+          cream: "#0B0B0C", // fondo negro
           sand: "#FCE6E8", // fondos suaves
           kraft: "#F4A6AC", // rosado de acento (líneas de velocidad)
           kraftDark: "#B8000F", // rojo oscuro
           cocoa: "#E30613", // rojo intenso principal (textos y botones)
           ink: "#1D1D1F", // negro del logo
+        },
+      },
+      // El texto "ink" cambia solo: blanco sobre el fondo negro y negro dentro de
+      // las tarjetas claras (ver --ink en globals.css).
+      textColor: {
+        brand: {
+          ink: "rgb(var(--ink) / <alpha-value>)",
         },
       },
       fontFamily: {
