@@ -7,7 +7,8 @@ import { useAuth } from "@/context/AuthContext";
 import { friendlyError, rpc } from "@/lib/supabase";
 import { money } from "@/lib/utils";
 import { whatsappUrl } from "@/lib/whatsapp";
-import { playOrderSound, unlockAlerts } from "@/lib/orderAlerts";
+import { playOrderSound, riderPushActive, subscribeRiderPush, unlockAlerts, type PushStatus } from "@/lib/orderAlerts";
+import { callFunction } from "@/lib/supabase";
 import OrderMap, { type MapPoint } from "@/components/OrderMap";
 import Toast from "@/components/Toast";
 import { Card, LoadingScreen, Notice, PageTop, SecondaryButton, Spinner } from "@/components/ui";
@@ -46,6 +47,20 @@ interface RiderData {
 const POLL_MS = 8000;
 const SEND_EVERY_MS = 10000;
 
+/** Estado de cada local, como lo ve el motorizado */
+function storeBadge(status: RiderStore["status"]): [string, string] {
+  if (status === "listo") return ["Listo para recoger", "bg-emerald-500 text-white"];
+  if (status === "recibido") return ["Preparando", "bg-amber-100 text-amber-900"];
+  return ["Esperando al local", "bg-zinc-200 text-zinc-700"];
+}
+
+const PUSH_MSG: Record<Exclude<PushStatus, "activo">, string> = {
+  bloqueado: "Las notificaciones están bloqueadas. Actívalas en los ajustes del navegador para esta página.",
+  "no-soportado": "Este navegador no permite notificaciones. Usa Chrome en Android.",
+  "iphone-instalar": "En iPhone: toca Compartir → «Agregar a pantalla de inicio» y abre Al Toque desde ese ícono.",
+  error: "No se pudo activar. Intenta de nuevo.",
+};
+
 const code = (n: number) => `#${STORE_CONFIG.orderPrefix}-${n}`;
 const directions = (lat: number, lng: number) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 const searchMap = (q: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
@@ -59,6 +74,9 @@ export default function RiderPanel() {
   const [me, setMe] = useState<{ lat: number; lng: number } | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [soundOn, setSoundOn] = useState(false);
+  const [pushOn, setPushOn] = useState<boolean | null>(null);
+  const [pushMsg, setPushMsg] = useState<string | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
   const seenAvailable = useRef<Set<number> | null>(null);
   const lastSent = useRef(0);
 
@@ -80,6 +98,26 @@ export default function RiderPanel() {
       setError(friendlyError(e));
     }
   }, []);
+
+  useEffect(() => {
+    if (!allowed) return;
+    riderPushActive().then(setPushOn);
+  }, [allowed]);
+
+  async function activatePush() {
+    setPushBusy(true);
+    setSoundOn(await unlockAlerts());
+    const st = await subscribeRiderPush();
+    setPushBusy(false);
+    if (st === "activo") {
+      setPushOn(true);
+      setPushMsg(null);
+      callFunction("pedido-push", { rider_test: true }).catch(() => null);
+      setToast("🔔 Listo: te llegarán los pedidos aunque cierres la página.");
+    } else {
+      setPushMsg(PUSH_MSG[st]);
+    }
+  }
 
   useEffect(() => {
     if (!allowed) return;
@@ -207,13 +245,34 @@ export default function RiderPanel() {
         </div>
       </div>
 
-      {!soundOn && (
+      {pushOn === false && (
+        <Card className="space-y-2">
+          <p className="font-bold">🔔 Recibe los pedidos en tu celular</p>
+          <p className="text-sm text-brand-ink/70">
+            Te suena una notificación con cada pedido nuevo y cuando el local lo tiene listo, aunque cierres esta página.
+          </p>
+          <button
+            type="button"
+            disabled={pushBusy}
+            onClick={activatePush}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand-cocoa font-bold text-white active:scale-[0.99] disabled:opacity-60"
+          >
+            {pushBusy ? <Spinner /> : "🔔"} Activar notificaciones
+          </button>
+          {pushMsg && <p className="text-sm font-semibold text-red-700">{pushMsg}</p>}
+        </Card>
+      )}
+      {pushOn && (
+        <p className="text-center text-xs font-semibold text-emerald-500">✅ Notificaciones activas en este celular</p>
+      )}
+
+      {!soundOn && pushOn !== false && (
         <button
           type="button"
           onClick={async () => setSoundOn(await unlockAlerts())}
           className="flex h-12 w-full items-center justify-center gap-2 rounded-full border-2 border-brand-cocoa font-bold text-brand-cocoa"
         >
-          🔔 Activar sonido de pedidos nuevos
+          🔊 Activar sonido con la página abierta
         </button>
       )}
 
@@ -292,12 +351,8 @@ function StoresList({ stores }: { stores: RiderStore[] }) {
             <span>
               🛍️ <b>{s.name}</b> · {s.items.reduce((a, i) => a + Number(i.quantity), 0)} productos
             </span>
-            <span
-              className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${
-                s.status === "listo" ? "bg-emerald-500 text-white" : "bg-amber-100 text-amber-900"
-              }`}
-            >
-              {s.status === "listo" ? "Listo" : "Preparando"}
+            <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${storeBadge(s.status)[1]}`}>
+              {storeBadge(s.status)[0]}
             </span>
           </li>
         ))}
@@ -345,8 +400,8 @@ function MyDelivery({
           <div key={s.business_id} className="space-y-1">
             <p className="flex items-center justify-between gap-2">
               <b>🛍️ {s.name}</b>
-              <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${s.status === "listo" ? "bg-emerald-500 text-white" : "bg-amber-100 text-amber-900"}`}>
-                {s.status === "listo" ? "Listo" : "Preparando"}
+              <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${storeBadge(s.status)[1]}`}>
+                {storeBadge(s.status)[0]}
               </span>
             </p>
             <p className="text-sm text-brand-ink/70">{s.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}</p>
