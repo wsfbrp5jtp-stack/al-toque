@@ -33,13 +33,27 @@ interface TrackData {
   lng: number | null;
   address: string;
   zone: string;
+  delivery_status?: "pendiente" | "asignado" | "en_camino" | "entregado";
+  rider_name?: string;
+  rider_phone?: string;
+  rider_lat?: number | null;
+  rider_lng?: number | null;
+  rider_at?: string | null;
   stores: TrackStore[];
 }
 
 const POLL_MS = 8000;
+const POLL_LIVE_MS = 5000; // más seguido cuando la moto va en camino
 
 function overall(d: TrackData) {
   const live = d.stores.filter((s) => s.status !== "rechazado");
+  const rider = d.rider_name || "El motorizado";
+  if (d.delivery_status === "entregado")
+    return { key: "entregado", title: "✅ ¡Pedido entregado!", text: "Gracias por pedir en Al Toque. ¡Buen provecho!", tone: "bg-emerald-500 text-white", step: 4 };
+  if (d.delivery_status === "en_camino")
+    return { key: "en_camino", title: `🛵 ${rider} va en camino`, text: "Mira en el mapa por dónde viene tu pedido.", tone: "bg-emerald-100 text-emerald-900", step: 3 };
+  if (d.delivery_status === "asignado")
+    return { key: "asignado", title: `🛵 ${rider} va a recoger tu pedido`, text: "Apenas lo recoja, lo verás moverse en el mapa.", tone: "bg-emerald-100 text-emerald-900", step: 2 };
   if (d.stores.length === 0)
     return { key: "enviado", title: "Pedido enviado", text: "Lo recibimos por WhatsApp. Te confirmamos por ahí.", tone: "bg-brand-sand text-brand-ink", step: 1 };
   if (live.length === 0)
@@ -53,7 +67,7 @@ function overall(d: TrackData) {
   if (live.some((s) => s.status === "nuevo"))
     return { key: "esperando", title: "⏳ Esperando que el local lo acepte", text: "Te avisamos aquí apenas lo reciban.", tone: "bg-amber-100 text-amber-900", step: 1 };
   if (live.every((s) => s.status === "listo"))
-    return { key: "listo", title: "🛵 ¡Listo! Va en camino", text: "El motorizado lleva tu pedido a tu casa.", tone: "bg-emerald-100 text-emerald-900", step: 3 };
+    return { key: "listo", title: "📦 ¡Tu pedido está listo!", text: "Estamos asignando un motorizado para llevarlo.", tone: "bg-emerald-100 text-emerald-900", step: 2 };
   return { key: "recibido", title: "✅ Pedido recibido", text: "El local aceptó tu pedido y lo está preparando.", tone: "bg-emerald-100 text-emerald-900", step: 2 };
 }
 
@@ -87,7 +101,7 @@ export default function OrderTracking() {
         setData(d);
         setError(null);
         // Aviso cuando cambia el estado (vibra y resalta)
-        const k = JSON.stringify(d.stores.map((s) => s.status));
+        const k = JSON.stringify([d.delivery_status, d.stores.map((s) => s.status)]);
         if (lastKey.current && lastKey.current !== k) {
           setFlash(true);
           setTimeout(() => setFlash(false), 2500);
@@ -113,14 +127,16 @@ export default function OrderTracking() {
       return;
     }
     load();
-    const t = window.setInterval(load, POLL_MS);
+    const live = data?.delivery_status === "en_camino" || data?.delivery_status === "asignado";
+    const t = window.setInterval(load, live ? POLL_LIVE_MS : POLL_MS);
     const onVis = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", onVis);
     return () => {
       window.clearInterval(t);
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [token, load]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, load, data?.delivery_status]);
 
   if (token === null || (loading && !data)) return <LoadingScreen text="Buscando tu pedido…" />;
 
@@ -153,9 +169,13 @@ export default function OrderTracking() {
     ...(d.lat != null && d.lng != null
       ? [{ kind: "casa" as const, lat: d.lat, lng: d.lng, label: `<b>Tu entrega</b><br>${d.address || d.zone}` }]
       : []),
+    ...(d.rider_lat != null && d.rider_lng != null
+      ? [{ kind: "moto" as const, lat: d.rider_lat, lng: d.rider_lng, label: `<b>${d.rider_name || "Motorizado"}</b>` }]
+      : []),
   ];
+  const seenAgo = d.rider_at ? Math.max(0, Math.round((Date.now() - new Date(d.rider_at).getTime()) / 1000)) : null;
 
-  const steps = ["Enviado", "Recibido", "En camino"];
+  const steps = ["Enviado", "Recibido", "En camino", "Entregado"];
 
   return (
     <main className="page-enter space-y-3 px-4 pb-10 pt-4">
@@ -180,9 +200,32 @@ export default function OrderTracking() {
         </ol>
       )}
 
-      <OrderMap points={points} />
+      {(d.delivery_status === "asignado" || d.delivery_status === "en_camino") && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-white p-3 shadow-card">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-sand text-2xl">🛵</span>
+            <div>
+              <p className="font-bold leading-tight">{d.rider_name || "Tu motorizado"}</p>
+              <p className="text-xs text-brand-ink/60">
+                {seenAgo == null
+                  ? "Esperando su ubicación…"
+                  : seenAgo < 60
+                    ? `Ubicación actualizada hace ${seenAgo} s`
+                    : `Ubicación de hace ${Math.round(seenAgo / 60)} min`}
+              </p>
+            </div>
+          </div>
+          {d.rider_phone && (
+            <a href={`tel:${d.rider_phone}`} className="rounded-full bg-emerald-500 px-4 py-2 text-sm font-bold text-white">
+              Llamar
+            </a>
+          )}
+        </div>
+      )}
+
+      <OrderMap points={points} height={d.delivery_status === "en_camino" ? 320 : 260} />
       {points.length > 0 && (
-        <p className="text-center text-xs text-brand-ink/55">🛍️ Local · 🏠 Tu casa · El mapa se actualiza solo.</p>
+        <p className="text-center text-xs text-brand-ink/55">🛍️ Local · 🛵 Motorizado · 🏠 Tu casa · El mapa se actualiza solo.</p>
       )}
 
       {d.stores.map((s) => (
