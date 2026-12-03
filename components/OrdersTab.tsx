@@ -35,7 +35,8 @@ export interface StoreOrderRow {
   customer_name: string;
   items: StoreOrderItem[];
   subtotal: number;
-  status: "nuevo" | "recibido" | "listo";
+  status: "nuevo" | "recibido" | "listo" | "rechazado";
+  reject_reason?: string;
   created_at: string;
 }
 
@@ -182,10 +183,13 @@ export function useStoreOrders(businessId: string) {
     unsubscribePush();
   }
 
-  async function setStatus(o: StoreOrderRow, status: StoreOrderRow["status"]) {
-    setOrders((list) => list.map((x) => (x.id === o.id ? { ...x, status } : x)));
+  async function setStatus(o: StoreOrderRow, status: StoreOrderRow["status"], reason = "") {
+    setOrders((list) => list.map((x) => (x.id === o.id ? { ...x, status, reject_reason: reason } : x)));
     try {
-      await db(`store_orders?id=eq.${o.id}`, { method: "PATCH", body: { status } });
+      await db(`store_orders?id=eq.${o.id}`, {
+        method: "PATCH",
+        body: status === "rechazado" ? { status, reject_reason: reason } : { status },
+      });
     } catch (e) {
       setError(friendlyError(e));
       load();
@@ -250,7 +254,7 @@ export default function OrdersTab({ state, onSettings }: { state: StoreOrdersSta
           <p className="text-center text-brand-ink/60">Todavía no tienes pedidos. Cuando un cliente te pida algo, aparecerá aquí y sonará el timbre.</p>
         </Card>
       ) : (
-        orders.map((o) => <OrderCard key={o.id} order={o} onStatus={(s) => state.setStatus(o, s)} />)
+        orders.map((o) => <OrderCard key={o.id} order={o} onStatus={(s, r) => state.setStatus(o, s, r)} />)
       )}
     </div>
   );
@@ -309,15 +313,32 @@ function AlertsCard({ state, alertsOn, needsTap }: { state: StoreOrdersState; al
   );
 }
 
-function OrderCard({ order, onStatus }: { order: StoreOrderRow; onStatus: (s: StoreOrderRow["status"]) => void }) {
+const REJECT_REASONS = [
+  "No tenemos ese producto ahora",
+  "Estamos por cerrar",
+  "Mucha demanda, no alcanzamos",
+  "Precio desactualizado",
+];
+
+function OrderCard({
+  order,
+  onStatus,
+}: {
+  order: StoreOrderRow;
+  onStatus: (s: StoreOrderRow["status"], reason?: string) => void;
+}) {
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState(REJECT_REASONS[0]);
+  const [other, setOther] = useState("");
   const time = new Date(order.created_at).toLocaleString("es-EC", {
     weekday: "short",
     hour: "2-digit",
     minute: "2-digit",
   });
   const isNew = order.status === "nuevo";
+  const rejected = order.status === "rechazado";
   return (
-    <Card className={isNew ? "border-2 border-brand-cocoa" : ""}>
+    <Card className={isNew ? "border-2 border-brand-cocoa" : rejected ? "opacity-70" : ""}>
       <div className="mb-2 flex items-start justify-between gap-2">
         <div>
           <p className="font-display text-lg font-extrabold text-brand-ink">
@@ -343,14 +364,60 @@ function OrderCard({ order, onStatus }: { order: StoreOrderRow; onStatus: (s: St
         <span>Total productos</span>
         <span>{money(Number(order.subtotal))}</span>
       </div>
-      {isNew && (
-        <button
-          type="button"
-          onClick={() => onStatus("recibido")}
-          className="flex h-12 w-full items-center justify-center rounded-full bg-brand-cocoa font-bold text-white active:scale-[0.99]"
-        >
-          ✓ Recibido, lo estoy preparando
-        </button>
+      {rejected && (
+        <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">Rechazado: {order.reject_reason || "sin motivo"}</p>
+      )}
+      {isNew && !rejecting && (
+        <div className="grid grid-cols-[1fr_auto] gap-2">
+          <button
+            type="button"
+            onClick={() => onStatus("recibido")}
+            className="flex h-12 items-center justify-center rounded-full bg-brand-cocoa font-bold text-white active:scale-[0.99]"
+          >
+            ✓ Aceptar pedido
+          </button>
+          <button
+            type="button"
+            onClick={() => setRejecting(true)}
+            className="flex h-12 items-center justify-center rounded-full border-2 border-zinc-300 px-4 font-bold text-zinc-700 active:scale-95"
+          >
+            ✕ Rechazar
+          </button>
+        </div>
+      )}
+      {isNew && rejecting && (
+        <div className="space-y-2 rounded-xl bg-red-50 p-3">
+          <p className="font-bold text-red-900">¿Por qué lo rechazas? El cliente lo verá.</p>
+          {REJECT_REASONS.map((r) => (
+            <label key={r} className="flex items-center gap-2 text-sm">
+              <input type="radio" name={`motivo-${order.id}`} checked={reason === r} onChange={() => setReason(r)} />
+              {r}
+            </label>
+          ))}
+          <label className="flex items-center gap-2 text-sm">
+            <input type="radio" name={`motivo-${order.id}`} checked={reason === "otro"} onChange={() => setReason("otro")} />
+            Otro motivo
+          </label>
+          {reason === "otro" && (
+            <input
+              value={other}
+              onChange={(e) => setOther(e.target.value.slice(0, 120))}
+              placeholder="Escribe el motivo"
+              className="h-11 w-full rounded-xl border border-red-200 bg-white px-3 text-base outline-none"
+            />
+          )}
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <SecondaryButton onClick={() => setRejecting(false)}>Volver</SecondaryButton>
+            <button
+              type="button"
+              disabled={reason === "otro" && other.trim().length < 3}
+              onClick={() => onStatus("rechazado", reason === "otro" ? other.trim() : reason)}
+              className="flex h-11 items-center justify-center rounded-full bg-zinc-800 text-sm font-bold text-white disabled:opacity-50"
+            >
+              Rechazar pedido
+            </button>
+          </div>
+        </div>
       )}
       {order.status === "recibido" && (
         <SecondaryButton className="w-full" onClick={() => onStatus("listo")}>
@@ -366,6 +433,7 @@ function StatusPill({ status }: { status: StoreOrderRow["status"] }) {
     nuevo: ["Nuevo", "bg-brand-cocoa text-white"],
     recibido: ["Preparando", "bg-amber-100 text-amber-900"],
     listo: ["Listo", "bg-emerald-100 text-emerald-900"],
+    rechazado: ["Rechazado", "bg-zinc-200 text-zinc-700"],
   } as const;
   const [label, cls] = map[status];
   return <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${cls}`}>{label}</span>;
