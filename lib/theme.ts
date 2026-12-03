@@ -1,18 +1,10 @@
+"use client";
+
 import { useEffect, useState } from "react";
+import { DEFAULT_THEME, THEME_EVENT as EVENT, THEME_KEY as KEY, type ThemePref } from "@/lib/themeScript";
 
-/** Apariencia de la web: claro, oscuro o según el teléfono. */
-export type ThemePref = "claro" | "oscuro" | "auto";
-
-const KEY = "altoque-tema";
-const EVENT = "altoque-tema";
-/** Si la persona nunca eligió, la web se ve en modo oscuro. */
-export const DEFAULT_THEME: ThemePref = "oscuro";
-
-/**
- * Script que corre antes de pintar la página (va en <head>), para que no
- * parpadee el color equivocado al cargar.
- */
-export const THEME_SCRIPT = `(function(){try{var p=localStorage.getItem("${KEY}")||"${DEFAULT_THEME}";var d=p==="oscuro"||(p==="auto"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";}catch(e){document.documentElement.dataset.theme="dark";}})();`;
+export type { ThemePref };
+export { DEFAULT_THEME };
 
 export function getThemePref(): ThemePref {
   try {
