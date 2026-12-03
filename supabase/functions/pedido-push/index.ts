@@ -2,6 +2,9 @@
 // GET  → devuelve la clave pública para que el panel del negocio active las notificaciones.
 // POST { order_number } → envía la notificación (suena y vibra) a cada negocio del pedido.
 // POST { test: true, business_id } → notificación de prueba (solo el dueño del negocio o un admin).
+// POST { ready: order_number } → avisa al motorizado que el pedido ya está listo para recoger.
+// POST { rider_test: true } → notificación de prueba al motorizado que llama.
+// Con cada pedido nuevo también se avisa a todos los motorizados aprobados.
 // Las claves se crean solas la primera vez y se guardan en la tabla privada app_secrets.
 import webpush from "npm:web-push@3.6.7";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -56,7 +59,12 @@ interface Sub {
   auth: string;
 }
 
-async function sendAll(subs: Sub[], payload: string, keys: { publicKey: string; privateKey: string }) {
+async function sendAll(
+  subs: Sub[],
+  payload: string,
+  keys: { publicKey: string; privateKey: string },
+  table = "push_subscriptions",
+) {
   let sent = 0;
   let removed = 0;
   for (const s of subs) {
@@ -70,7 +78,7 @@ async function sendAll(subs: Sub[], payload: string, keys: { publicKey: string; 
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;
       if (code === 404 || code === 410) {
-        await db.from("push_subscriptions").delete().eq("id", s.id);
+        await db.from(table).delete().eq("id", s.id);
         removed++;
       } else {
         console.error("push error", code, String(e));
@@ -78,6 +86,14 @@ async function sendAll(subs: Sub[], payload: string, keys: { publicKey: string; 
     }
   }
   return { sent, removed };
+}
+
+/** Usuario que llama (por su sesión), o null. */
+async function callerId(req: Request) {
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token) return null;
+  const { data } = await db.auth.getUser(token);
+  return data?.user?.id ?? null;
 }
 
 /** ¿Quien llama es dueño del negocio o admin? (para la notificación de prueba) */
@@ -114,6 +130,47 @@ Deno.serve(async (req) => {
       return json({ devices: subs?.length ?? 0, ...r });
     }
 
+    // Prueba para el motorizado que llama
+    if (body?.rider_test) {
+      const uid = await callerId(req);
+      if (!uid) return json({ error: "Sin permiso" }, 403);
+      const { data: subs } = await db.from("rider_push").select("id, endpoint, p256dh, auth").eq("user_id", uid);
+      const payload = JSON.stringify({
+        title: "🛵 Prueba de Al Toque",
+        body: "Así te llegarán los pedidos nuevos para entregar.",
+        url: "/motorizado",
+      });
+      const r = await sendAll((subs ?? []) as Sub[], payload, keys, "rider_push");
+      return json({ devices: subs?.length ?? 0, ...r });
+    }
+
+    // El local marcó "listo": avisar al motorizado que lo tomó (una sola vez)
+    if (body?.ready) {
+      const num = Number(body.ready);
+      if (!Number.isInteger(num) || num <= 0) return json({ error: "Pedido inválido" }, 400);
+      const { data: stores } = await db.from("store_orders").select("status").eq("order_number", num);
+      const live = (stores ?? []).filter((s) => s.status !== "rechazado");
+      if (!live.length || live.some((s) => s.status !== "listo")) return json({ ready: false });
+      const { data: claimed } = await db
+        .from("orders")
+        .update({ ready_notified_at: new Date().toISOString() })
+        .eq("number", num)
+        .is("ready_notified_at", null)
+        .not("rider_id", "is", null)
+        .in("delivery_status", ["asignado", "en_camino"])
+        .select("rider_id");
+      const riderId = claimed?.[0]?.rider_id;
+      if (!riderId) return json({ ready: true, sent: 0 });
+      const { data: subs } = await db.from("rider_push").select("id, endpoint, p256dh, auth").eq("user_id", riderId);
+      const payload = JSON.stringify({
+        title: `📦 #PED-${num} está listo`,
+        body: "Ya puedes pasar a recogerlo.",
+        url: "/motorizado",
+      });
+      const r = await sendAll((subs ?? []) as Sub[], payload, keys, "rider_push");
+      return json({ ready: true, ...r });
+    }
+
     const n = Number(body?.order_number);
     if (!Number.isInteger(n) || n <= 0) return json({ error: "order_number inválido" }, 400);
 
@@ -148,7 +205,35 @@ Deno.serve(async (req) => {
       sent += r.sent;
       removed += r.removed;
     }
-    return json({ stores: rows?.length ?? 0, sent, removed });
+    // Avisar a todos los motorizados aprobados (una sola vez por pedido)
+    let riders = 0;
+    const { data: fresh } = await db
+      .from("orders")
+      .update({ riders_notified_at: new Date().toISOString() })
+      .eq("number", n)
+      .is("riders_notified_at", null)
+      .gte("created_at", since)
+      .select("number, total, zone");
+    if (fresh?.length) {
+      const { data: people } = await db
+        .from("profiles")
+        .select("id, role, rider_approved")
+        .or("role.eq.admin,and(role.eq.motorizado,rider_approved.eq.true)");
+      const ids = (people ?? []).map((p) => p.id);
+      if (ids.length) {
+        const { data: subs } = await db.from("rider_push").select("id, endpoint, p256dh, auth").in("user_id", ids);
+        const o = fresh[0];
+        const payload = JSON.stringify({
+          title: `🛵 ¡Pedido para entregar! #PED-${o.number}`,
+          body: `${o.zone ? `${o.zone} · ` : ""}$${Number(o.total).toFixed(2)} · Tócalo para tomarlo`,
+          url: "/motorizado",
+        });
+        const r = await sendAll((subs ?? []) as Sub[], payload, keys, "rider_push");
+        riders = r.sent;
+        removed += r.removed;
+      }
+    }
+    return json({ stores: rows?.length ?? 0, sent, removed, riders });
   } catch (e) {
     console.error(e);
     return json({ error: String((e as Error)?.message ?? e) }, 500);
