@@ -8,6 +8,7 @@ import { kindInfo } from "@/data/menu";
 import KindIcon from "@/components/KindIcon";
 import { db, friendlyError } from "@/lib/supabase";
 import Toast from "@/components/Toast";
+import AdminOrders from "@/components/AdminOrders";
 import { Card, LoadingScreen, Notice, PageTop, SecondaryButton } from "@/components/ui";
 
 type Status = BusinessRow["status"];
@@ -24,6 +25,7 @@ export default function AdminPanel() {
   const [tab, setTab] = useState<Status>("pendiente");
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [section, setSection] = useState<"pedidos" | "negocios">("pedidos");
   const isAdmin = auth.profile?.role === "admin";
 
   const load = useCallback(async () => {
@@ -67,6 +69,30 @@ export default function AdminPanel() {
     <main className="page-enter px-4 pb-10 pt-4">
       <PageTop title="Administración" back="/cuenta" />
 
+      <div className="mb-4 grid grid-cols-2 gap-2">
+        {(
+          [
+            ["pedidos", "📊 Pedidos y ventas"],
+            ["negocios", `🏪 Negocios${count("pendiente") ? ` (${count("pendiente")})` : ""}`],
+          ] as const
+        ).map(([s, l]) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => setSection(s)}
+            className={`h-12 rounded-2xl text-sm font-bold transition ${
+              section === s ? "bg-brand-cocoa text-white shadow-float" : "bg-white text-brand-ink/70 shadow-card"
+            }`}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
+
+      {section === "pedidos" ? (
+        <AdminOrders />
+      ) : (
+      <>
       <RidersAdmin notify={setToast} />
 
       <div className="mb-4 grid grid-cols-3 rounded-full bg-brand-sand p-1" role="tablist">
@@ -146,6 +172,8 @@ export default function AdminPanel() {
           </li>
         ))}
       </ul>
+      </>
+      )}
 
       <Toast message={toast} onDone={() => setToast(null)} />
     </main>
