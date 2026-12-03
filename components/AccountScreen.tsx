@@ -8,7 +8,7 @@ import { db, friendlyError } from "@/lib/supabase";
 import Toast from "@/components/Toast";
 import { Card, Field, LoadingScreen, PageTop, PrimaryButton, SecondaryButton, TextInput } from "@/components/ui";
 
-const ROLE_LABEL = { cliente: "Cliente", negocio: "Negocio", admin: "Administrador" } as const;
+const ROLE_LABEL = { cliente: "Cliente", negocio: "Negocio", admin: "Administrador", motorizado: "Motorizado" } as const;
 
 export default function AccountScreen() {
   const auth = useAuth();
@@ -104,6 +104,15 @@ export default function AccountScreen() {
           className="flex h-14 items-center justify-center rounded-2xl bg-brand-cocoa text-lg font-bold text-white shadow-float"
         >
           Abrir el panel de mi negocio
+        </Link>
+      )}
+
+      {(role === "motorizado" || role === "admin") && (
+        <Link
+          href="/motorizado"
+          className="flex h-14 items-center justify-center rounded-2xl bg-brand-cocoa text-lg font-bold text-white shadow-float"
+        >
+          🛵 Panel de motorizado
         </Link>
       )}
 
