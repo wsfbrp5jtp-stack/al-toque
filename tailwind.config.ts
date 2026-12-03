@@ -11,11 +11,11 @@ const config: Config = {
     extend: {
       colors: {
         brand: {
-          cream: "#FFF8F8", // fondo
+          cream: "#F4F4F5", // fondo gris claro
           sand: "#FCE6E8", // fondos suaves
           kraft: "#F4A6AC", // rosado de acento (líneas de velocidad)
-          kraftDark: "#C92A3A", // rojo oscuro
-          cocoa: "#E63946", // rojo principal (textos y botones)
+          kraftDark: "#B8000F", // rojo oscuro
+          cocoa: "#E30613", // rojo intenso principal (textos y botones)
           ink: "#1D1D1F", // negro del logo
         },
       },
@@ -25,7 +25,7 @@ const config: Config = {
       },
       boxShadow: {
         card: "0 2px 10px rgba(29, 29, 31, 0.08)",
-        float: "0 10px 30px rgba(230, 57, 70, 0.35)",
+        float: "0 10px 30px rgba(227, 6, 19, 0.35)",
       },
     },
   },
