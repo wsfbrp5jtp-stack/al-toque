@@ -190,6 +190,8 @@ export function useStoreOrders(businessId: string) {
         method: "PATCH",
         body: status === "rechazado" ? { status, reject_reason: reason } : { status },
       });
+      // Avisar al motorizado cuando todo el pedido está listo para recoger
+      if (status === "listo") callFunction("pedido-push", { ready: o.order_number }).catch(() => null);
     } catch (e) {
       setError(friendlyError(e));
       load();
