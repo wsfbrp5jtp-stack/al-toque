@@ -21,6 +21,9 @@ const PERIODS: [Period, string][] = [
 ];
 
 const OFFSET = 5 * 3600 * 1000; // Ecuador = UTC-5
+/** Comisión que cada motorizado le paga a Al Toque por cada carrera entregada. */
+export const RIDER_COMMISSION = 0.1;
+const isRide = (o: { state: string; rider: string }) => o.state === "entregado" && !!o.rider;
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const MONTHS_SHORT = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -249,6 +252,8 @@ function summarize(list: Order[]) {
     transfer: sum((o) => o.charged, valid.filter((o) => o.pay === "transferencia")),
     other: sum((o) => o.charged, valid.filter((o) => o.pay === "otro")),
     delivered: valid.filter((o) => o.state === "entregado").length,
+    rides: valid.filter(isRide).length,
+    commission: round(valid.filter(isRide).length * RIDER_COMMISSION),
   };
 }
 
@@ -257,7 +262,7 @@ function summarize(list: Order[]) {
 function exportCsv(list: Order[], fileLabel: string) {
   const num = (n: number) => n.toFixed(2).replace(".", ",");
   const esc = (s: string) => `"${String(s).replace(/"/g, '""')}"`;
-  const head = ["Fecha", "Hora", "Pedido", "Cliente", "Locales", "Productos", "Envío", "Total cobrado", "Pago", "Estado", "Motorizado", "Barrio", "Detalle"];
+  const head = ["Fecha", "Hora", "Pedido", "Cliente", "Locales", "Productos", "Envío", "Total cobrado", "Comisión motorizado", "Pago", "Estado", "Motorizado", "Barrio", "Detalle"];
   const rows = [...list]
     .sort((a, b) => a.at.getTime() - b.at.getTime())
     .map((o) => [
@@ -269,6 +274,7 @@ function exportCsv(list: Order[], fileLabel: string) {
       num(o.products),
       num(o.delivery),
       num(o.charged),
+      num(isRide(o) ? RIDER_COMMISSION : 0),
       esc(PAY_LABEL[o.pay].replace(/^\S+\s/, "")),
       STATE_LABEL[o.state][0],
       esc(o.rider),
@@ -281,7 +287,7 @@ function exportCsv(list: Order[], fileLabel: string) {
     ].join(";"));
   const s = summarize(list);
   rows.push("");
-  rows.push(["", "", "TOTAL", `${s.count} pedidos`, "", num(s.products), num(s.delivery), num(s.charged)].join(";"));
+  rows.push(["", "", "TOTAL", `${s.count} pedidos`, "", num(s.products), num(s.delivery), num(s.charged), num(s.commission)].join(";"));
   const csv = "﻿" + [head.join(";"), ...rows].join("\r\n");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
@@ -399,12 +405,13 @@ export default function AdminOrders() {
 
   // Por motorizado
   const byRider = useMemo(() => {
-    const map = new Map<string, { count: number; delivery: number }>();
+    const map = new Map<string, { count: number; delivery: number; commission: number }>();
     for (const o of all) {
-      if (!o.rider || o.state === "rechazado") continue;
-      const g = map.get(o.rider) ?? { count: 0, delivery: 0 };
+      if (!isRide(o)) continue;
+      const g = map.get(o.rider) ?? { count: 0, delivery: 0, commission: 0 };
       g.count += 1;
       g.delivery = round(g.delivery + o.delivery);
+      g.commission = round(g.count * RIDER_COMMISSION);
       map.set(o.rider, g);
     }
     return [...map.entries()].sort((a, b) => b[1].count - a[1].count);
@@ -518,9 +525,18 @@ export default function AdminOrders() {
             </p>
             <div className="mt-3 grid grid-cols-2 gap-2">
               <Stat label="🍔 Productos (para los locales)" value={money(sum.products)} />
-              <Stat label="🛵 Envíos (Al Toque)" value={money(sum.delivery)} />
+              <Stat label="🛵 Envíos cobrados" value={money(sum.delivery)} />
               <Stat label="💵 En efectivo" value={money(sum.cash)} />
               <Stat label="🏦 Por transferencia" value={money(sum.transfer)} />
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-emerald-50 p-3">
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-emerald-800">💼 Ingreso Al Toque · comisión motorizados</p>
+                <p className="text-xs text-emerald-700/80">
+                  {money(RIDER_COMMISSION)} por carrera × {sum.rides} carrera{sum.rides === 1 ? "" : "s"} entregada{sum.rides === 1 ? "" : "s"}
+                </p>
+              </div>
+              <p className="shrink-0 font-display text-2xl font-bold text-emerald-700">{money(sum.commission)}</p>
             </div>
             {sum.other > 0 && (
               <p className="mt-2 text-xs text-brand-ink/50">
@@ -593,17 +609,24 @@ export default function AdminOrders() {
               {byRider.length > 0 && (
                 <>
                   <p className="mb-1 mt-3 font-display text-lg font-bold">Por motorizado</p>
-                  <table className="w-full text-sm">
-                    <tbody>
-                      {byRider.map(([name, g]) => (
-                        <tr key={name} className="border-b border-brand-sand last:border-0">
-                          <td className="py-1.5 font-semibold">🛵 {name}</td>
-                          <td className="py-1.5 text-right text-brand-ink/60">{g.count} entregas</td>
-                          <td className="py-1.5 pl-2 text-right font-bold">{money(g.delivery)} envíos</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <ul className="space-y-2">
+                    {byRider.map(([name, g]) => (
+                      <li key={name} className="rounded-xl bg-brand-sand p-2.5 text-sm">
+                        <p className="flex justify-between font-bold">
+                          <span>🛵 {name}</span>
+                          <span>{g.count} carrera{g.count === 1 ? "" : "s"}</span>
+                        </p>
+                        <p className="flex justify-between text-brand-ink/70">
+                          <span>Envíos cobrados</span>
+                          <span>{money(g.delivery)}</span>
+                        </p>
+                        <p className="flex justify-between font-semibold text-emerald-700">
+                          <span>Comisión para Al Toque ({money(RIDER_COMMISSION)} c/u)</span>
+                          <span>{money(g.commission)}</span>
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
                 </>
               )}
             </Card>
