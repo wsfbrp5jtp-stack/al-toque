@@ -14,6 +14,7 @@ type Mode = "entrar" | "registro";
 export function homeFor(role: Role | undefined) {
   if (role === "admin") return "/admin";
   if (role === "negocio") return "/negocio";
+  if (role === "motorizado") return "/motorizado";
   return "/";
 }
 
@@ -21,7 +22,7 @@ export default function AuthScreen() {
   const auth = useAuth();
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("entrar");
-  const [role, setRole] = useState<"cliente" | "negocio">("cliente");
+  const [role, setRole] = useState<"cliente" | "negocio" | "motorizado">("cliente");
   const [fullName, setFullName] = useState("");
   const [businessName, setBusinessName] = useState("");
   const [businessKind, setBusinessKind] = useState<BusinessKind>("restaurante");
@@ -113,7 +114,7 @@ export default function AuthScreen() {
           {mode === "registro" && (
             <fieldset>
               <legend className="mb-2 text-sm font-semibold text-brand-ink">¿Cómo vas a usar Al Toque?</legend>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <RoleOption
                   active={role === "cliente"}
                   onClick={() => setRole("cliente")}
@@ -127,6 +128,13 @@ export default function AuthScreen() {
                   title="Negocio"
                   text="Vendo en la app"
                   icon={<StoreIcon />}
+                />
+                <RoleOption
+                  active={role === "motorizado"}
+                  onClick={() => setRole("motorizado")}
+                  title="Motorizado"
+                  text="Hago entregas"
+                  icon={<span className="text-xl leading-none">🛵</span>}
                 />
               </div>
             </fieldset>
@@ -191,7 +199,13 @@ export default function AuthScreen() {
           {info && <Notice tone="ok">{info}</Notice>}
 
           <PrimaryButton type="submit" loading={busy}>
-            {mode === "entrar" ? "Entrar" : role === "negocio" ? "Registrar mi negocio" : "Crear mi cuenta"}
+            {mode === "entrar"
+              ? "Entrar"
+              : role === "negocio"
+                ? "Registrar mi negocio"
+                : role === "motorizado"
+                  ? "Registrarme como motorizado"
+                  : "Crear mi cuenta"}
           </PrimaryButton>
         </form>
       </Card>
