@@ -2,9 +2,9 @@
   <!-- Asa de la bolsa -->
   <path d="M23 24V15a9 9 0 0 1 18 0v9" fill="none" stroke="#1D1D1F" stroke-width="4.2" stroke-linecap="round" />
   <!-- Cuerpo de la bolsa -->
-  <path d="M14 22h36l3.5 38h-43z" fill="#E63946" />
+  <path d="M14 22h36l3.5 38h-43z" fill="#E30613" />
   <!-- Doblez superior -->
-  <path d="M14 22h36l-3 5H17z" fill="#C92A3A" />
+  <path d="M14 22h36l-3 5H17z" fill="#B8000F" />
   <!-- Sello "at" -->
   <circle cx="32" cy="43" r="11.5" fill="#1D1D1F" />
   <g fill="none" stroke="#FFFFFF" stroke-linecap="round">
