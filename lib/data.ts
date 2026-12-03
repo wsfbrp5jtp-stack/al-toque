@@ -17,6 +17,8 @@ export interface BusinessRow {
   open_hour: string;
   close_hour: string;
   open_mode?: OpenMode;
+  lat?: number | null;
+  lng?: number | null;
   notify_enabled?: boolean;
   delivery_time: string;
   phone: string;
