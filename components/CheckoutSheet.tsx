@@ -128,6 +128,13 @@ export default function CheckoutSheet() {
           p_lng: coords?.lng ?? null,
           p_address: [address.trim(), reference.trim()].filter(Boolean).join(" · "),
           p_zone: zone?.name ?? "",
+          // Para el motorizado: cuánto cobrar
+          p_payment:
+            payment === "efectivo"
+              ? cash && cashNumber > total
+                ? `Cobrar ${money(total)} en efectivo · paga con ${money(cashNumber)} (llevar ${money(cashNumber - total)} de cambio)`
+                : `Cobrar ${money(total)} en efectivo (monto exacto)`
+              : `Pagó por transferencia${bank ? ` (${bank.name})` : ""} · no cobrar`,
         });
         const n = r?.number;
         if (typeof n === "number" && n > 0) {
