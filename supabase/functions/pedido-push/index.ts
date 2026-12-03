@@ -1,6 +1,7 @@
 // Al Toque · Función "pedido-push" (Supabase Edge Function)
 // GET  → devuelve la clave pública para que el panel del negocio active las notificaciones.
 // POST { order_number } → envía la notificación (suena y vibra) a cada negocio del pedido.
+// POST { test: true, business_id } → notificación de prueba (solo el dueño del negocio o un admin).
 // Las claves se crean solas la primera vez y se guardan en la tabla privada app_secrets.
 import webpush from "npm:web-push@3.6.7";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -48,6 +49,49 @@ interface Item {
   quantity: number;
 }
 
+interface Sub {
+  id: number;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+async function sendAll(subs: Sub[], payload: string, keys: { publicKey: string; privateKey: string }) {
+  let sent = 0;
+  let removed = 0;
+  for (const s of subs) {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
+        TTL: 900,
+        urgency: "high",
+        vapidDetails: { subject: "https://altoque-ec.pages.dev", publicKey: keys.publicKey, privateKey: keys.privateKey },
+      });
+      sent++;
+    } catch (e) {
+      const code = (e as { statusCode?: number }).statusCode;
+      if (code === 404 || code === 410) {
+        await db.from("push_subscriptions").delete().eq("id", s.id);
+        removed++;
+      } else {
+        console.error("push error", code, String(e));
+      }
+    }
+  }
+  return { sent, removed };
+}
+
+/** ¿Quien llama es dueño del negocio o admin? (para la notificación de prueba) */
+async function canManage(req: Request, businessId: string) {
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data } = await db.auth.getUser(token);
+  const uid = data?.user?.id;
+  if (!uid) return false;
+  const { data: b } = await db.from("businesses").select("owner_id").eq("id", businessId).maybeSingle();
+  if (b?.owner_id === uid) return true;
+  const { data: p } = await db.from("profiles").select("role").eq("id", uid).maybeSingle();
+  return p?.role === "admin";
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -55,6 +99,21 @@ Deno.serve(async (req) => {
     if (req.method === "GET") return json({ publicKey: keys.publicKey });
 
     const body = await req.json().catch(() => ({}));
+
+    // Notificación de prueba desde el panel del negocio
+    if (body?.test) {
+      const businessId = String(body.business_id ?? "");
+      if (!businessId || !(await canManage(req, businessId))) return json({ error: "Sin permiso" }, 403);
+      const { data: subs } = await db.from("push_subscriptions").select("id, endpoint, p256dh, auth").eq("business_id", businessId);
+      const payload = JSON.stringify({
+        title: "🔔 Prueba de Al Toque",
+        body: "Así te llegarán los pedidos nuevos. ¡Todo listo!",
+        url: `/negocio?id=${encodeURIComponent(businessId)}`,
+      });
+      const r = await sendAll((subs ?? []) as Sub[], payload, keys);
+      return json({ devices: subs?.length ?? 0, ...r });
+    }
+
     const n = Number(body?.order_number);
     if (!Number.isInteger(n) || n <= 0) return json({ error: "order_number inválido" }, 400);
 
@@ -72,6 +131,9 @@ Deno.serve(async (req) => {
     let sent = 0;
     let removed = 0;
     for (const row of rows ?? []) {
+      // El negocio puede pausar sus notificaciones desde el panel
+      const { data: b } = await db.from("businesses").select("notify_enabled").eq("id", row.business_id).maybeSingle();
+      if (b && b.notify_enabled === false) continue;
       const { data: subs } = await db
         .from("push_subscriptions")
         .select("id, endpoint, p256dh, auth")
@@ -82,24 +144,9 @@ Deno.serve(async (req) => {
         body: `${items.map((i) => `${i.quantity}× ${i.name}`).join(", ")} · $${Number(row.subtotal).toFixed(2)}`,
         url: `/negocio?id=${encodeURIComponent(row.business_id)}`,
       });
-      for (const s of subs ?? []) {
-        try {
-          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
-            TTL: 900,
-            urgency: "high",
-            vapidDetails: { subject: "https://altoque-ec.pages.dev", publicKey: keys.publicKey, privateKey: keys.privateKey },
-          });
-          sent++;
-        } catch (e) {
-          const code = (e as { statusCode?: number }).statusCode;
-          if (code === 404 || code === 410) {
-            await db.from("push_subscriptions").delete().eq("id", s.id);
-            removed++;
-          } else {
-            console.error("push error", code, String(e));
-          }
-        }
-      }
+      const r = await sendAll((subs ?? []) as Sub[], payload, keys);
+      sent += r.sent;
+      removed += r.removed;
     }
     return json({ stores: rows?.length ?? 0, sent, removed });
   } catch (e) {
