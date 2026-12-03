@@ -3,6 +3,15 @@
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
+// Preferencias guardadas desde el panel (Avisos → Vibrar)
+function readPrefs() {
+  return caches
+    .open("altoque-prefs")
+    .then((c) => c.match("/__altoque_prefs"))
+    .then((r) => (r ? r.json() : {}))
+    .catch(() => ({}));
+}
+
 self.addEventListener("push", (event) => {
   let data = {};
   try {
@@ -12,16 +21,19 @@ self.addEventListener("push", (event) => {
   }
   const title = data.title || "🛍️ ¡Pedido nuevo en Al Toque!";
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body: data.body || "Toca para ver el pedido.",
-      icon: "/icon-192.png",
-      badge: "/icon-192.png",
-      tag: "altoque-pedido-" + Date.now(),
-      renotify: true,
-      requireInteraction: true,
-      vibrate: [500, 200, 500, 200, 500, 200, 800],
-      data: { url: data.url || "/negocio" },
-    }),
+    readPrefs().then((prefs) =>
+      self.registration.showNotification(title, {
+        body: data.body || "Toca para ver el pedido.",
+        icon: "/icon-192.png",
+        badge: "/icon-192.png",
+        tag: "altoque-pedido-" + Date.now(),
+        renotify: true,
+        requireInteraction: true,
+        vibrate: prefs.vibrate === false ? [] : [500, 200, 500, 200, 500, 200, 800],
+        silent: false,
+        data: { url: data.url || "/negocio" },
+      }),
+    ),
   );
 });
 
