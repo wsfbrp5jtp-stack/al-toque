@@ -18,6 +18,8 @@ export interface OrderData {
   paymentType: "efectivo" | "transferencia";
   cashAmount?: number; // con cuánto paga (efectivo)
   bank?: PaymentMethod; // banco elegido (transferencia)
+  mapsUrl?: string; // ubicación GPS del cliente
+  trackUrl?: string; // página para seguir el pedido
 }
 
 const ORDER_COUNTER_KEY = "altoque-order-counter";
@@ -64,6 +66,7 @@ export function buildOrderMessage(o: OrderData): string {
   lines.push(`📍 *Barrio:* ${o.zoneName}`);
   lines.push(`🏠 *Dirección:* ${o.address}`);
   if (o.reference) lines.push(`🔎 *Referencia:* ${o.reference}`);
+  if (o.mapsUrl) lines.push(`🗺️ *Ubicación:* ${o.mapsUrl}`);
   lines.push("");
 
   if (o.paymentType === "efectivo") {
@@ -80,6 +83,10 @@ export function buildOrderMessage(o: OrderData): string {
     lines.push("📎 Envío el comprobante por este chat.");
   }
 
+  if (o.trackUrl) {
+    lines.push("");
+    lines.push(`📲 *Seguir mi pedido:* ${o.trackUrl}`);
+  }
   lines.push("");
   lines.push(ADS_CONFIG.whatsappFooter);
   return lines.join("\n");
