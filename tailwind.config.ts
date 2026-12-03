@@ -11,7 +11,7 @@ const config: Config = {
     extend: {
       colors: {
         brand: {
-          cream: "#0B0B0C", // fondo negro
+          cream: "rgb(var(--page) / <alpha-value>)", // fondo: negro (noche) o gris suave (claro), ver globals.css
           sand: "#FCE6E8", // fondos suaves
           kraft: "#F4A6AC", // rosado de acento (líneas de velocidad)
           kraftDark: "#B8000F", // rojo oscuro
