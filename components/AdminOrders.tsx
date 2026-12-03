@@ -41,6 +41,7 @@ interface OrderRow {
   rider_name: string | null;
   zone: string | null;
   address: string | null;
+  business_id: string | null;
 }
 
 interface Item {
@@ -59,7 +60,7 @@ interface StoreRow {
 }
 
 type Pay = "efectivo" | "transferencia" | "otro";
-type State = "rechazado" | "entregado" | "en_camino" | "asignado" | "nuevo" | "preparando";
+type State = "rechazado" | "entregado" | "en_camino" | "asignado" | "nuevo" | "preparando" | "antiguo";
 
 interface Order {
   number: number;
@@ -67,6 +68,7 @@ interface Order {
   local: Ymd & { h: number; min: number; dow: number };
   customer: string;
   stores: (StoreRow & { name: string })[];
+  storeNames: string; // nombres de los locales (también para pedidos antiguos)
   products: number; // productos que sí se vendieron (sin rechazados)
   delivery: number; // envío
   charged: number; // lo que se cobró al cliente (0 si fue rechazado entero)
@@ -185,7 +187,8 @@ function build(orders: OrderRow[], stores: StoreRow[], names: Record<string, str
     const delivery = st.length ? Math.max(0, total - allSub) : 0;
     const charged = allRejected ? 0 : round(products + delivery);
     let state: State = "preparando";
-    if (allRejected) state = "rechazado";
+    if (!st.length) state = "antiguo";
+    else if (allRejected) state = "rechazado";
     else if (o.delivery_status === "entregado") state = "entregado";
     else if (o.delivery_status === "en_camino") state = "en_camino";
     else if (o.delivery_status === "asignado") state = "asignado";
@@ -197,6 +200,11 @@ function build(orders: OrderRow[], stores: StoreRow[], names: Record<string, str
       local: localOf(at),
       customer: o.customer_name || "Sin nombre",
       stores: st,
+      storeNames: st.length
+        ? st.map((s) => s.name).join(" + ")
+        : o.business_id
+          ? names[o.business_id] ?? o.business_id
+          : "",
       products: allRejected ? 0 : round(products),
       delivery: allRejected ? 0 : round(delivery),
       charged,
@@ -217,6 +225,7 @@ const STATE_LABEL: Record<State, [string, string]> = {
   asignado: ["Con motorizado", "bg-sky-100 text-sky-700"],
   nuevo: ["Nuevo", "bg-amber-100 text-amber-800"],
   preparando: ["Preparando", "bg-amber-100 text-amber-800"],
+  antiguo: ["Sin seguimiento", "bg-gray-100 text-gray-600"],
 };
 
 const PAY_LABEL: Record<Pay, string> = {
@@ -256,7 +265,7 @@ function exportCsv(list: Order[], fileLabel: string) {
       `${String(o.local.h).padStart(2, "0")}:${String(o.local.min).padStart(2, "0")}`,
       `PED-${o.number}`,
       esc(o.customer),
-      esc(o.stores.map((s) => s.name).join(" + ")),
+      esc(o.storeNames),
       num(o.products),
       num(o.delivery),
       num(o.charged),
@@ -308,7 +317,7 @@ export default function AdminOrders() {
       const range = `and=(created_at.gte.${from.toISOString()},created_at.lt.${to.toISOString()})`;
       const [o, s, b] = await Promise.all([
         fetchAll<OrderRow>(
-          `orders?select=number,created_at,customer_name,total,payment_note,delivery_status,rider_name,zone,address&${range}&order=created_at.desc`,
+          `orders?select=number,created_at,customer_name,total,payment_note,delivery_status,rider_name,zone,address,business_id&${range}&order=created_at.desc`,
         ),
         // Los pedidos por local se crean en el mismo momento; margen de 1 min por si acaso.
         fetchAll<StoreRow>(
@@ -410,7 +419,7 @@ export default function AdminOrders() {
       `ped-${o.number}`.includes(q) ||
       String(o.number).includes(q) ||
       o.customer.toLowerCase().includes(q) ||
-      o.stores.some((s) => s.name.toLowerCase().includes(q)) ||
+      o.storeNames.toLowerCase().includes(q) ||
       o.rider.toLowerCase().includes(q)
     );
   });
@@ -673,7 +682,7 @@ function OrderLine({ order: o, open, onToggle }: { order: Order; open: boolean; 
               #PED-{o.number} <span className="font-normal text-brand-ink/50">· {hhmm(o.local.h, o.local.min)}</span>
             </p>
             <p className="truncate text-sm text-brand-ink/70">
-              {o.customer} · {o.stores.map((s) => s.name).join(" + ") || "—"}
+              {o.customer} · {o.storeNames || "—"}
             </p>
           </div>
           <div className="shrink-0 text-right">
@@ -717,6 +726,11 @@ function OrderLine({ order: o, open, onToggle }: { order: Order; open: boolean; 
             <Row label={`Envío${o.zone ? ` (${o.zone})` : ""}`} value={money(o.delivery)} />
             <Row label="Total cobrado" value={money(o.charged)} strong />
           </div>
+          {o.state === "antiguo" && (
+            <p className="mb-2 text-xs text-brand-ink/60">
+              Pedido hecho antes del sistema de pedidos por local: no hay detalle de productos ni del envío.
+            </p>
+          )}
           {o.payNote && <p className="mt-2 text-xs text-brand-ink/60">💳 {o.payNote}</p>}
           {o.address && <p className="text-xs text-brand-ink/60">🏠 {o.address}</p>}
           <p className="text-xs text-brand-ink/50">
