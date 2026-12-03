@@ -6,10 +6,17 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Color del texto principal según el fondo:
-   blanco sobre el fondo negro de la página, negro dentro de tarjetas y fondos claros. */
-:root {
+/* Modo noche (por defecto) y modo claro.
+   --page: color del fondo de la página. --ink: color del texto principal,
+   que dentro de tarjetas y fondos claros siempre es negro. */
+:root,
+[data-theme="dark"] {
+  --page: 0 0 0;
   --ink: 255 255 255;
+}
+[data-theme="light"] {
+  --page: 241 241 243;
+  --ink: 29 29 31;
 }
 :where(
     [class*="bg-white"],
@@ -45,8 +52,8 @@ body {
   @apply bg-brand-cream text-brand-ink antialiased;
 }
 
-/* Las piezas negras (avisos, chips) se separan del fondo negro con un borde suave */
-.bg-brand-ink {
+/* En modo noche, las piezas negras (avisos, chips) se separan del fondo con un borde suave */
+[data-theme="dark"] .bg-brand-ink {
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
 }
 
