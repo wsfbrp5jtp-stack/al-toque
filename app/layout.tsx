@@ -5,6 +5,7 @@ import { CartProvider } from "@/context/CartContext";
 import { AuthProvider } from "@/context/AuthContext";
 import CartBar from "@/components/CartBar";
 import CheckoutSheet from "@/components/CheckoutSheet";
+import ActiveOrderChip from "@/components/ActiveOrderChip";
 import { STORE_CONFIG } from "@/data/menu";
 
 const outfit = Outfit({ subsets: ["latin"], weight: ["600", "700", "800"], variable: "--font-outfit" });
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <AuthProvider>
           <CartProvider>
             <div className="mx-auto min-h-screen max-w-md bg-brand-cream pb-28">{children}</div>
+            <ActiveOrderChip />
             <CartBar />
             <CheckoutSheet />
           </CartProvider>
