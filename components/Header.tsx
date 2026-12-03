@@ -7,6 +7,7 @@ import Logo from "@/components/Logo";
 import Toast from "@/components/Toast";
 import { STORE_CONFIG } from "@/data/menu";
 import { copyText } from "@/lib/clipboard";
+import { ThemeButton } from "@/components/ThemeToggle";
 
 /** Encabezado con logo, nombre y botón para compartir la web. */
 export default function Header() {
@@ -35,13 +36,14 @@ export default function Header() {
       <div className="flex min-w-0 items-center gap-2.5">
         <Logo size={42} />
         <div className="min-w-0 leading-tight">
-          <p className="font-display text-2xl font-extrabold tracking-tight text-brand-cocoa">
+          <p className="whitespace-nowrap font-display text-xl font-extrabold tracking-tight text-brand-cocoa min-[400px]:text-2xl">
             <span className="text-brand-ink">al</span> toque
           </p>
           <p className="truncate text-xs text-brand-ink/60">{STORE_CONFIG.slogan}</p>
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5 min-[400px]:gap-2">
+      <ThemeButton />
       {/* Copa: lleva al ranking del mes */}
       <Link
         href="/ranking"
