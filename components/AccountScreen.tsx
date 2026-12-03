@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { db, friendlyError } from "@/lib/supabase";
 import Toast from "@/components/Toast";
+import { ThemePicker } from "@/components/ThemeToggle";
 import { Card, Field, LoadingScreen, PageTop, PrimaryButton, SecondaryButton, TextInput } from "@/components/ui";
 
 const ROLE_LABEL = { cliente: "Cliente", negocio: "Negocio", admin: "Administrador", motorizado: "Motorizado" } as const;
@@ -124,6 +125,11 @@ export default function AccountScreen() {
           Panel de administración
         </Link>
       )}
+
+      <Card>
+        <h2 className="mb-3 font-display text-lg font-bold">Apariencia</h2>
+        <ThemePicker />
+      </Card>
 
       <Card>
         <h2 className="mb-3 font-display text-lg font-bold">Mis datos</h2>
