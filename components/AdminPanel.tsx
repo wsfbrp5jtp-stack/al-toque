@@ -67,6 +67,8 @@ export default function AdminPanel() {
     <main className="page-enter px-4 pb-10 pt-4">
       <PageTop title="Administración" back="/cuenta" />
 
+      <RidersAdmin notify={setToast} />
+
       <div className="mb-4 grid grid-cols-3 rounded-full bg-brand-sand p-1" role="tablist">
         {TABS.map(([s, label]) => (
           <button
@@ -147,5 +149,97 @@ export default function AdminPanel() {
 
       <Toast message={toast} onDone={() => setToast(null)} />
     </main>
+  );
+}
+
+/* ------------------------------ MOTORIZADOS ------------------------------ */
+
+interface RiderRow {
+  id: string;
+  full_name: string;
+  phone: string;
+  rider_approved: boolean;
+  created_at: string;
+}
+
+function RidersAdmin({ notify }: { notify: (m: string) => void }) {
+  const [rows, setRows] = useState<RiderRow[] | null>(null);
+  const [open, setOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setRows(
+        await db<RiderRow[]>("profiles?role=eq.motorizado&select=id,full_name,phone,rider_approved,created_at&order=created_at.desc"),
+      );
+    } catch (e) {
+      notify(friendlyError(e));
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function setApproved(r: RiderRow, v: boolean) {
+    try {
+      await db(`profiles?id=eq.${r.id}`, { method: "PATCH", body: { rider_approved: v } });
+      notify(v ? `${r.full_name} ya puede hacer entregas` : `${r.full_name} desactivado`);
+      load();
+    } catch (e) {
+      notify(friendlyError(e));
+    }
+  }
+
+  const pending = (rows ?? []).filter((r) => !r.rider_approved).length;
+
+  return (
+    <Card className="mb-4">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between gap-2 text-left">
+        <span className="font-display text-lg font-bold">🛵 Motorizados</span>
+        <span className="text-sm font-bold text-brand-cocoa">
+          {rows ? `${rows.length} · ${pending} por aprobar` : "…"} {open ? "▲" : "▼"}
+        </span>
+      </button>
+      {open && (
+        <div className="mt-3 space-y-2">
+          <p className="text-sm text-brand-ink/60">
+            Se registran en «Entrar → Soy nuevo → Motorizado». Apruébalos para que vean y tomen pedidos en{" "}
+            <Link href="/motorizado" className="font-bold text-brand-cocoa underline">
+              /motorizado
+            </Link>
+            .
+          </p>
+          {rows && rows.length === 0 && <Notice>Todavía no hay motorizados registrados.</Notice>}
+          {(rows ?? []).map((r) => (
+            <div key={r.id} className="flex items-center justify-between gap-2 rounded-xl bg-brand-sand p-3">
+              <div className="min-w-0">
+                <p className="truncate font-bold">{r.full_name || "Sin nombre"}</p>
+                {r.phone && (
+                  <a
+                    className="text-sm font-semibold text-brand-cocoa underline"
+                    href={`https://wa.me/593${r.phone.replace(/\D/g, "").replace(/^0/, "")}`}
+                  >
+                    {r.phone}
+                  </a>
+                )}
+              </div>
+              {r.rider_approved ? (
+                <SecondaryButton onClick={() => setApproved(r, false)} className="h-9 shrink-0 px-3 text-xs">
+                  Desactivar
+                </SecondaryButton>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setApproved(r, true)}
+                  className="h-9 shrink-0 rounded-full bg-emerald-500 px-4 text-sm font-bold text-white"
+                >
+                  Aprobar
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
   );
 }
