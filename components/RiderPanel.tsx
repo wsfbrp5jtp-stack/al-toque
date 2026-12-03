@@ -195,6 +195,11 @@ export default function RiderPanel() {
         <div className="rounded-2xl bg-white p-3 shadow-card">
           <p className="font-display text-2xl font-extrabold text-brand-cocoa">{data?.done_today ?? "–"}</p>
           <p className="text-xs text-brand-ink/60">Entregas hoy</p>
+          {!!data?.done_today && (
+            <p className="mt-0.5 text-[11px] font-semibold text-emerald-700">
+              Comisión Al Toque: ${(data.done_today * 0.1).toFixed(2)}
+            </p>
+          )}
         </div>
         <div className="rounded-2xl bg-white p-3 shadow-card">
           <p className="font-display text-2xl font-extrabold text-brand-cocoa">{data?.available.length ?? "–"}</p>
