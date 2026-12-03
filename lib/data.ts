@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { RESTAURANTS, kindInfo, type BusinessKind, type Restaurant } from "@/data/menu";
+import { RESTAURANTS, kindInfo, type BusinessKind, type OpenMode, type Restaurant } from "@/data/menu";
 import { db, supabaseEnabled } from "@/lib/supabase";
 
 /* ------------------------- Filas de la base de datos -------------------- */
@@ -16,6 +16,8 @@ export interface BusinessRow {
   schedule: string;
   open_hour: string;
   close_hour: string;
+  open_mode?: OpenMode;
+  notify_enabled?: boolean;
   delivery_time: string;
   phone: string;
   contact_email: string;
@@ -68,6 +70,7 @@ export function toRestaurant(b: BusinessRow): Restaurant {
     schedule: b.schedule,
     openHour: b.open_hour,
     closeHour: b.close_hour,
+    openMode: b.open_mode ?? "auto",
     deliveryTime: b.delivery_time,
     dishes,
     promotions: (b.promotions ?? [])
