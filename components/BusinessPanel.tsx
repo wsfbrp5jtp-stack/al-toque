@@ -11,6 +11,8 @@ import Toast from "@/components/Toast";
 import OrdersTab, { NewOrderBanner, useStoreOrders } from "@/components/OrdersTab";
 import NotificationsTab from "@/components/NotificationsTab";
 import { isOpenNow } from "@/lib/utils";
+import { getCurrentPosition } from "@/lib/geo";
+import OrderMap from "@/components/OrderMap";
 import {
   Card,
   Field,
@@ -656,6 +658,8 @@ function LocalTab({
   }
 
   return (
+    <div className="space-y-3">
+    <LocationCard business={business} onSaved={onSaved} notify={notify} />
     <Card>
       <form onSubmit={submit} className="space-y-4" noValidate>
         <ImagePicker businessId={business.id} value={form.image} onChange={set("image")} label="Foto o logo del local" wide />
@@ -696,6 +700,61 @@ function LocalTab({
           Guardar cambios
         </PrimaryButton>
       </form>
+    </Card>
+    </div>
+  );
+}
+
+/** Ubicación del local para el mapa que ve el cliente. */
+function LocationCard({
+  business,
+  onSaved,
+  notify,
+}: {
+  business: BusinessRow;
+  onSaved: (b: BusinessRow) => void;
+  notify: (m: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const has = business.lat != null && business.lng != null;
+
+  async function useHere() {
+    setBusy(true);
+    const p = await getCurrentPosition();
+    if (!p) {
+      setBusy(false);
+      notify("No pudimos ver tu ubicación. Activa el GPS y da permiso.");
+      return;
+    }
+    try {
+      const rows = await db<BusinessRow[]>(`businesses?id=eq.${encodeURIComponent(business.id)}`, {
+        method: "PATCH",
+        body: { lat: p.lat, lng: p.lng },
+        returnRows: true,
+      });
+      if (rows[0]) onSaved({ ...business, lat: rows[0].lat, lng: rows[0].lng });
+      notify("Ubicación del local guardada");
+    } catch (e) {
+      notify(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="space-y-2">
+      <h2 className="font-display text-lg font-bold">📍 Ubicación del local</h2>
+      <p className="text-sm text-brand-ink/70">
+        {has
+          ? "Tus clientes ven tu local en el mapa de su pedido."
+          : "Párate en tu local y toca el botón: así tus clientes ven en el mapa desde dónde sale su pedido."}
+      </p>
+      {has && (
+        <OrderMap points={[{ kind: "tienda", lat: business.lat!, lng: business.lng!, label: business.name }]} height={180} />
+      )}
+      <SecondaryButton className="w-full" onClick={useHere} disabled={busy}>
+        {busy ? <Spinner /> : "📍"} {has ? "Actualizar con mi ubicación actual" : "Usar mi ubicación actual"}
+      </SecondaryButton>
     </Card>
   );
 }
