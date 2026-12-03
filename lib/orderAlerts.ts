@@ -309,3 +309,58 @@ export function pushPermission(): NotificationPermission | "no-soportado" {
 export function needsIphoneInstall() {
   return isIos() && !isInstalled();
 }
+
+/**
+ * Motorizados: registra este teléfono para recibir los pedidos nuevos y el
+ * aviso de "listo para recoger", aunque la página esté cerrada.
+ */
+export async function subscribeRiderPush(): Promise<PushStatus> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+    return isIos() && !isInstalled() ? "iphone-instalar" : "no-soportado";
+  }
+  if (typeof Notification === "undefined") return "no-soportado";
+  if (Notification.permission === "default") {
+    try {
+      await Notification.requestPermission();
+    } catch {
+      /* sigue abajo */
+    }
+  }
+  if (Notification.permission !== "granted") return "bloqueado";
+  try {
+    await registerWorker();
+    const reg = await navigator.serviceWorker.ready;
+    const { publicKey } = await callFunction<{ publicKey: string }>("pedido-push");
+    let sub = await reg.pushManager.getSubscription();
+    const key = base64ToBytes(publicKey);
+    const current = sub?.options?.applicationServerKey;
+    if (sub && current && new Uint8Array(current).toString() !== new Uint8Array(key).toString()) {
+      await sub.unsubscribe();
+      sub = null;
+    }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const j = sub.toJSON();
+    await db("rider_push?on_conflict=endpoint", {
+      method: "POST",
+      body: { endpoint: j.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth, device_label: deviceLabel() },
+      headersExtra: { Prefer: "resolution=merge-duplicates" },
+    });
+    return "activo";
+  } catch (e) {
+    console.error("push motorizado", e);
+    return "error";
+  }
+}
+
+/** ¿Este teléfono ya recibe los avisos de motorizado? */
+export async function riderPushActive(): Promise<boolean> {
+  try {
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
+    const ep = await currentEndpoint();
+    if (!ep) return false;
+    const rows = await db<{ id: number }[]>(`rider_push?select=id&endpoint=eq.${encodeURIComponent(ep)}`);
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
+}
