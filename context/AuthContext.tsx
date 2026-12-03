@@ -12,13 +12,14 @@ import {
   type SignUpMeta,
 } from "@/lib/supabase";
 
-export type Role = "cliente" | "negocio" | "admin";
+export type Role = "cliente" | "negocio" | "admin" | "motorizado";
 
 export interface Profile {
   id: string;
   role: Role;
   full_name: string;
   phone: string;
+  rider_approved?: boolean;
 }
 
 interface AuthValue {
@@ -39,7 +40,7 @@ const AuthContext = createContext<AuthValue | null>(null);
 
 async function fetchProfile(userId: string) {
   const [profiles, businesses] = await Promise.all([
-    db<Profile[]>(`profiles?id=eq.${userId}&select=id,role,full_name,phone`),
+    db<Profile[]>(`profiles?id=eq.${userId}&select=id,role,full_name,phone,rider_approved`),
     db<{ id: string }[]>(`businesses?owner_id=eq.${userId}&select=id&limit=1`),
   ]);
   return { profile: profiles[0] ?? null, businessId: businesses[0]?.id ?? null };
