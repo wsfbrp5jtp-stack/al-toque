@@ -7,6 +7,7 @@ import CartBar from "@/components/CartBar";
 import CheckoutSheet from "@/components/CheckoutSheet";
 import ActiveOrderChip from "@/components/ActiveOrderChip";
 import { STORE_CONFIG } from "@/data/menu";
+import { THEME_SCRIPT } from "@/lib/theme";
 
 const outfit = Outfit({ subsets: ["latin"], weight: ["600", "700", "800"], variable: "--font-outfit" });
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -27,7 +28,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" className={`${outfit.variable} ${inter.variable}`}>
+    <html lang="es" data-theme="dark" className={`${outfit.variable} ${inter.variable}`} suppressHydrationWarning>
+      <head>
+        {/* Aplica modo noche / claro antes de pintar, para que no parpadee */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="font-sans">
         <AuthProvider>
           <CartProvider>
