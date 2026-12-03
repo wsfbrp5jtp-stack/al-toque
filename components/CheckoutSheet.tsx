@@ -6,6 +6,9 @@ import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { callFunction, db, rpc, supabaseEnabled } from "@/lib/supabase";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { getCurrentPosition, mapsLink, type LatLng } from "@/lib/geo";
+import { saveMyOrder, trackUrl } from "@/lib/myOrders";
 import { money } from "@/lib/utils";
 import { copyText } from "@/lib/clipboard";
 import { buildOrderMessage, nextOrderNumber, whatsappUrl } from "@/lib/whatsapp";
@@ -26,6 +29,9 @@ export default function CheckoutSheet() {
   const [zoneId, setZoneId] = useState("");
   const [address, setAddress] = useState("");
   const [reference, setReference] = useState("");
+  const [coords, setCoords] = useState<LatLng | null>(null);
+  const [locating, setLocating] = useState(false);
+  const router = useRouter();
   const [payment, setPayment] = useState<PaymentType>("efectivo");
   const [cash, setCash] = useState("");
   const [bankId, setBankId] = useState(STORE_CONFIG.paymentMethods[0]?.id ?? "");
@@ -86,6 +92,7 @@ export default function CheckoutSheet() {
     // Se abre la pestaña de inmediato (si no, el celular la bloquea) y luego se completa
     const win = window.open("", "_blank");
     let orderNumber = "";
+    let token = "";
     // Revisa que ninguna tienda del pedido se haya puesto "Cerrado" mientras el cliente elegía
     if (supabaseEnabled) {
       try {
@@ -108,8 +115,8 @@ export default function CheckoutSheet() {
     }
     if (supabaseEnabled) {
       try {
-        // Se guarda el pedido y una copia para cada tienda (les suena la alerta en su panel)
-        const n = await rpc<number>("create_order_v2", {
+        // Se guarda el pedido, una copia para cada tienda y el código para seguirlo
+        const r = await rpc<{ number: number; token: string }>("create_order_v3", {
           p_customer_name: name.trim(),
           p_total: total,
           p_stores: cart.stores.map((s) => ({
@@ -117,9 +124,16 @@ export default function CheckoutSheet() {
             subtotal: s.subtotal,
             items: s.items.map((i) => ({ name: i.name, quantity: i.quantity, price: i.price })),
           })),
+          p_lat: coords?.lat ?? null,
+          p_lng: coords?.lng ?? null,
+          p_address: [address.trim(), reference.trim()].filter(Boolean).join(" · "),
+          p_zone: zone?.name ?? "",
         });
+        const n = r?.number;
         if (typeof n === "number" && n > 0) {
           orderNumber = `#${STORE_CONFIG.orderPrefix}-${n}`;
+          token = r.token;
+          saveMyOrder({ token, number: n, createdAt: Date.now(), storeNames: cart.stores.map((s) => s.storeName) });
           // Avisa al teléfono de cada negocio (suena y vibra aunque tenga la página cerrada)
           callFunction("pedido-push", { order_number: n }).catch(() => {
             /* si falla, igual le suena en el panel abierto */
@@ -145,6 +159,8 @@ export default function CheckoutSheet() {
       paymentType: payment,
       cashAmount: payment === "efectivo" && cash ? cashNumber : undefined,
       bank: payment === "transferencia" ? bank : undefined,
+      mapsUrl: coords ? mapsLink(coords) : undefined,
+      trackUrl: token ? trackUrl(token) : undefined,
     });
     const url = whatsappUrl(message);
     if (win) win.location.href = url;
@@ -153,6 +169,8 @@ export default function CheckoutSheet() {
     cart.clearCart();
     cart.closeCheckout();
     setToast("¡Pedido enviado por WhatsApp!");
+    // El cliente queda viendo el estado de su pedido y el mapa
+    if (token) router.push(`/pedido?t=${token}`);
   }
 
   async function copyAccount() {
@@ -271,6 +289,33 @@ export default function CheckoutSheet() {
                 className={inputClass(!!errors.address)}
               />
             </Field>
+
+            <div className="rounded-xl bg-brand-sand p-3">
+              {coords ? (
+                <p className="flex items-center justify-between gap-2 text-sm font-semibold text-emerald-800">
+                  <span>📍 Ubicación lista para el motorizado</span>
+                  <button type="button" onClick={() => setCoords(null)} className="text-brand-cocoa underline">
+                    Quitar
+                  </button>
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  disabled={locating}
+                  onClick={async () => {
+                    setLocating(true);
+                    const p = await getCurrentPosition();
+                    setLocating(false);
+                    if (p) setCoords(p);
+                    else setToast("No pudimos ver tu ubicación. Activa el GPS y da permiso.");
+                  }}
+                  className="flex w-full items-center justify-center gap-2 text-sm font-bold text-brand-cocoa"
+                >
+                  {locating ? "Buscando tu ubicación…" : "📍 Compartir mi ubicación (recomendado)"}
+                </button>
+              )}
+              <p className="mt-1 text-center text-xs text-brand-ink/60">Así el motorizado llega directo y ves tu pedido en el mapa.</p>
+            </div>
 
             <Field label="Referencia de la casa (opcional)">
               <input
