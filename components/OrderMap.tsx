@@ -12,7 +12,7 @@ export interface MapPoint extends LatLng {
 
 function pin(kind: MapPoint["kind"], color: string) {
   if (kind === "moto")
-    return `<div style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(230,57,70,.35),0 2px 10px rgba(0,0,0,.35);border:3px solid ${color};font-size:24px">🛵</div>`;
+    return `<div style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(227,6,19,.35),0 2px 10px rgba(0,0,0,.35);border:3px solid ${color};font-size:24px">🛵</div>`;
   const emoji = kind === "casa" ? "🏠" : "🛍️";
   return `<div style="display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${color};box-shadow:0 2px 8px rgba(0,0,0,.35);border:2px solid #fff"><span style="transform:rotate(45deg);font-size:18px">${emoji}</span></div>`;
 }
@@ -44,7 +44,7 @@ export default function OrderMap({ points, height = 260 }: { points: MapPoint[];
         const home = points.find((p) => p.kind === "casa");
         const moto = points.find((p) => p.kind === "moto");
         for (const p of points) {
-          const color = p.kind === "moto" ? "#E63946" : p.kind === "casa" ? "#1D1D1F" : p.rejected ? "#9CA3AF" : p.done ? "#10B981" : "#E63946";
+          const color = p.kind === "moto" ? "#E30613" : p.kind === "casa" ? "#1D1D1F" : p.rejected ? "#9CA3AF" : p.done ? "#10B981" : "#E30613";
           const icon =
             p.kind === "moto"
               ? L.divIcon({ html: pin(p.kind, color), className: "", iconSize: [44, 44], iconAnchor: [22, 22] })
@@ -68,7 +68,7 @@ export default function OrderMap({ points, height = 260 }: { points: MapPoint[];
                   [p.lat, p.lng],
                   [home.lat, home.lng],
                 ],
-                { color: "#E63946", weight: 4, opacity: 0.7, dashArray: "8 8" },
+                { color: "#E30613", weight: 4, opacity: 0.7, dashArray: "8 8" },
               ).addTo(map.current),
             );
           }
