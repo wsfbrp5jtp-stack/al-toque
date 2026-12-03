@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { db, friendlyError } from "@/lib/supabase";
+import { callFunction, db, friendlyError } from "@/lib/supabase";
 import {
-  alertsReady,
+  DEFAULT_SETTINGS,
   getAlertsPref,
+  getSettings,
+  saveSettings,
+  type AlertSettings,
   needsIphoneInstall,
   playOrderSound,
   pushPermission,
@@ -50,7 +53,23 @@ export function useStoreOrders(businessId: string) {
   const [alertsOn, setAlertsOn] = useState(false);
   const [needsTap, setNeedsTap] = useState(false);
   const [push, setPush] = useState<PushStatus | null>(null);
+  const [settings, setSettings] = useState<AlertSettings>(DEFAULT_SETTINGS);
   const seen = useRef<Set<number> | null>(null);
+
+  // Configuración de avisos guardada en este teléfono
+  useEffect(() => {
+    const s = getSettings();
+    setSettings(s);
+    saveSettings(s);
+  }, []);
+
+  function updateSettings(patch: Partial<AlertSettings>) {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveSettings(next);
+      return next;
+    });
+  }
 
   const load = useCallback(async () => {
     try {
@@ -68,7 +87,6 @@ export function useStoreOrders(businessId: string) {
           `🛍️ ¡Pedido nuevo! #${STORE_CONFIG.orderPrefix}-${o.order_number}`,
           `${o.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")} · ${money(Number(o.subtotal))}`,
         );
-        if (alertsReady()) playOrderSound();
       }
       seen.current = new Set(rows.map((r) => r.id));
     } catch (e) {
@@ -115,13 +133,14 @@ export function useStoreOrders(businessId: string) {
 
   const pending = orders.filter((o) => o.status === "nuevo").length;
 
-  // Timbre repetido mientras haya pedidos sin marcar como recibidos
+  // Timbre (repetido, si así lo configuró) mientras haya pedidos sin marcar como recibidos
   useEffect(() => {
-    if (!alertsOn || pending === 0) return;
-    playOrderSound();
-    const t = window.setInterval(playOrderSound, RING_MS);
+    if (!alertsOn || pending === 0 || !settings.sound) return;
+    playOrderSound(settings.tone);
+    if (!settings.repeat) return;
+    const t = window.setInterval(() => playOrderSound(settings.tone), RING_MS);
     return () => window.clearInterval(t);
-  }, [alertsOn, pending]);
+  }, [alertsOn, pending, settings.sound, settings.repeat, settings.tone]);
 
   // Título de la pestaña parpadeando
   useEffect(() => {
@@ -142,9 +161,17 @@ export function useStoreOrders(businessId: string) {
     const ok = await unlockAlerts();
     setAlertsOn(ok);
     setNeedsTap(false);
-    if (ok) playOrderSound();
+    if (ok && settings.sound) playOrderSound(settings.tone);
     setPush(await subscribePush(businessId));
     return ok;
+  }
+
+  /** Manda una notificación de prueba a todos los teléfonos del negocio. */
+  async function sendTest() {
+    return callFunction<{ devices: number; sent: number; error?: string }>("pedido-push", {
+      test: true,
+      business_id: businessId,
+    });
   }
 
   function disableAlerts() {
@@ -165,7 +192,22 @@ export function useStoreOrders(businessId: string) {
     }
   }
 
-  return { orders, loading, error, pending, alertsOn, needsTap, push, enableAlerts, disableAlerts, setStatus, reload: load };
+  return {
+    orders,
+    loading,
+    error,
+    pending,
+    alertsOn,
+    needsTap,
+    push,
+    settings,
+    updateSettings,
+    enableAlerts,
+    disableAlerts,
+    sendTest,
+    setStatus,
+    reload: load,
+  };
 }
 
 export type StoreOrdersState = ReturnType<typeof useStoreOrders>;
@@ -187,12 +229,15 @@ export function NewOrderBanner({ state, onOpen }: { state: StoreOrdersState; onO
   );
 }
 
-export default function OrdersTab({ state }: { state: StoreOrdersState }) {
+export default function OrdersTab({ state, onSettings }: { state: StoreOrdersState; onSettings: () => void }) {
   const { orders, loading, error, alertsOn, needsTap } = state;
 
   return (
     <div className="space-y-3">
       <AlertsCard state={state} alertsOn={alertsOn} needsTap={needsTap} />
+      <button type="button" onClick={onSettings} className="w-full text-center text-sm font-bold text-brand-cocoa underline">
+        ⚙️ Configurar notificaciones y sonido
+      </button>
 
       {error && <Notice tone="error">{error}</Notice>}
 
@@ -211,7 +256,7 @@ export default function OrdersTab({ state }: { state: StoreOrdersState }) {
   );
 }
 
-function PushNote({ push }: { push: PushStatus | null }) {
+export function PushNote({ push }: { push: PushStatus | null }) {
   if (!push) return null;
   const msg: Record<PushStatus, [string, "ok" | "warn" | "error"]> = {
     activo: ["📱 Este teléfono recibirá cada pedido con sonido y vibración, aunque cierres la página.", "ok"],
