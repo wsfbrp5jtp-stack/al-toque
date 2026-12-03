@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ADS_CONFIG, DELIVERY_ZONES, STORE_CONFIG } from "@/data/menu";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
-import { callFunction, rpc, supabaseEnabled } from "@/lib/supabase";
+import { callFunction, db, rpc, supabaseEnabled } from "@/lib/supabase";
 import Link from "next/link";
 import { money } from "@/lib/utils";
 import { copyText } from "@/lib/clipboard";
@@ -86,6 +86,26 @@ export default function CheckoutSheet() {
     // Se abre la pestaña de inmediato (si no, el celular la bloquea) y luego se completa
     const win = window.open("", "_blank");
     let orderNumber = "";
+    // Revisa que ninguna tienda del pedido se haya puesto "Cerrado" mientras el cliente elegía
+    if (supabaseEnabled) {
+      try {
+        const ids = cart.stores.map((s) => encodeURIComponent(`"${s.storeId}"`)).join(",");
+        const rows = await db<{ id: string; name: string; open_mode: string }[]>(
+          `businesses?id=in.(${ids})&select=id,name,open_mode`,
+        );
+        const closed = rows.filter((r) => r.open_mode === "cerrado");
+        if (closed.length > 0) {
+          win?.close();
+          setSending(false);
+          setToast(
+            `${closed.map((r) => r.name).join(" y ")} ${closed.length === 1 ? "acaba de cerrar" : "acaban de cerrar"}. Quita sus productos para continuar.`,
+          );
+          return;
+        }
+      } catch {
+        /* sin conexión: se sigue con el pedido */
+      }
+    }
     if (supabaseEnabled) {
       try {
         // Se guarda el pedido y una copia para cada tienda (les suena la alerta en su panel)
