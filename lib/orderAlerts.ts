@@ -7,6 +7,51 @@
 import { callFunction, db } from "@/lib/supabase";
 
 const PREF_KEY = "altoque-alertas";
+const SETTINGS_KEY = "altoque-avisos";
+
+export type Tone = "timbre" | "campana" | "alarma";
+
+/** Configuración de avisos de este teléfono / computadora. */
+export interface AlertSettings {
+  sound: boolean; // suena con la página abierta
+  tone: Tone;
+  repeat: boolean; // repetir hasta marcar "Recibido"
+  vibrate: boolean;
+}
+
+export const DEFAULT_SETTINGS: AlertSettings = { sound: true, tone: "timbre", repeat: true, vibrate: true };
+
+export const TONES: { id: Tone; label: string }[] = [
+  { id: "timbre", label: "Timbre (ding-dong)" },
+  { id: "campana", label: "Campana" },
+  { id: "alarma", label: "Alarma fuerte" },
+];
+
+export function getSettings(): AlertSettings {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_KEY);
+    return raw ? { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<AlertSettings>) } : DEFAULT_SETTINGS;
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export function saveSettings(s: AlertSettings) {
+  try {
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+  } catch {
+    /* sin almacenamiento */
+  }
+  // El service worker lee la preferencia de vibración desde aquí
+  try {
+    caches
+      ?.open("altoque-prefs")
+      .then((c) => c.put("/__altoque_prefs", new Response(JSON.stringify({ vibrate: s.vibrate }))))
+      .catch(() => null);
+  } catch {
+    /* navegador sin caché */
+  }
+}
 
 let ctx: AudioContext | null = null;
 
@@ -61,32 +106,43 @@ export function setAlertsPref(on: boolean) {
   }
 }
 
-/** "Ding-dong" fuerte de tres notas, como un timbre. */
-export function playOrderSound() {
+const TONE_NOTES: Record<Tone, { type: OscillatorType; notes: [number, number, number][] }> = {
+  // [frecuencia, inicio (s), duración (s)]
+  timbre: { type: "triangle", notes: [[880, 0, 0.5], [1175, 0.18, 0.5], [1568, 0.36, 0.55]] },
+  campana: { type: "sine", notes: [[1318, 0, 1.2], [1975, 0, 0.9], [1318, 0.6, 1.2], [1975, 0.6, 0.9]] },
+  alarma: {
+    type: "square",
+    notes: [[988, 0, 0.16], [784, 0.18, 0.16], [988, 0.36, 0.16], [784, 0.54, 0.16], [988, 0.72, 0.16], [784, 0.9, 0.16]],
+  },
+};
+
+/** Suena el tono elegido (y vibra si está activado). */
+export function playOrderSound(tone?: Tone) {
+  const settings = getSettings();
   const c = audio();
-  if (!c || c.state !== "running") return;
-  const notes = [
-    [880, 0],
-    [1175, 0.18],
-    [1568, 0.36],
-  ];
-  for (const [freq, at] of notes) {
-    const t = c.currentTime + at;
-    const osc = c.createOscillator();
-    const gain = c.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(freq, t);
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.9, t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-    osc.connect(gain).connect(c.destination);
-    osc.start(t);
-    osc.stop(t + 0.55);
+  if (c && c.state === "running") {
+    const { type, notes } = TONE_NOTES[tone ?? settings.tone] ?? TONE_NOTES.timbre;
+    const volume = type === "square" ? 0.35 : 0.9;
+    for (const [freq, at, dur] of notes) {
+      const t = c.currentTime + at;
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(volume, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(gain).connect(c.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.05);
+    }
   }
-  try {
-    navigator.vibrate?.([300, 120, 300, 120, 300]);
-  } catch {
-    /* no todos los teléfonos vibran desde la web */
+  if (settings.vibrate) {
+    try {
+      navigator.vibrate?.([300, 120, 300, 120, 300]);
+    } catch {
+      /* no todos los teléfonos vibran desde la web */
+    }
   }
 }
 
@@ -176,13 +232,58 @@ export async function subscribePush(businessId: string): Promise<PushStatus> {
     const j = sub.toJSON();
     await db("push_subscriptions?on_conflict=endpoint", {
       method: "POST",
-      body: { business_id: businessId, endpoint: j.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth },
+      body: {
+        business_id: businessId,
+        endpoint: j.endpoint,
+        p256dh: j.keys?.p256dh,
+        auth: j.keys?.auth,
+        device_label: deviceLabel(),
+      },
       headersExtra: { Prefer: "resolution=merge-duplicates" },
     });
     return "activo";
   } catch (e) {
     console.error("push", e);
     return "error";
+  }
+}
+
+/** Nombre corto del aparato: "Android · Chrome", "iPhone · Safari", "Windows · Edge"… */
+export function deviceLabel(): string {
+  const ua = navigator.userAgent;
+  const os = /android/i.test(ua)
+    ? "Android"
+    : /iphone|ipad|ipod/i.test(ua)
+      ? "iPhone"
+      : /windows/i.test(ua)
+        ? "Windows"
+        : /mac os/i.test(ua)
+          ? "Mac"
+          : /linux/i.test(ua)
+            ? "Linux"
+            : "Equipo";
+  const br = /edg\//i.test(ua)
+    ? "Edge"
+    : /samsungbrowser/i.test(ua)
+      ? "Samsung Internet"
+      : /firefox|fxios/i.test(ua)
+        ? "Firefox"
+        : /chrome|crios/i.test(ua)
+          ? "Chrome"
+          : /safari/i.test(ua)
+            ? "Safari"
+            : "Navegador";
+  return `${os} · ${br}`;
+}
+
+/** Endpoint de este aparato (para marcarlo en la lista de teléfonos). */
+export async function currentEndpoint(): Promise<string | null> {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    const sub = await reg?.pushManager.getSubscription();
+    return sub?.endpoint ?? null;
+  } catch {
+    return null;
   }
 }
 
