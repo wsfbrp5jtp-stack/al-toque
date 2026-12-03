@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { kindInfo, type Category, type Restaurant } from "@/data/menu";
 import { cartKey, useCart } from "@/context/CartContext";
-import { money, normalize } from "@/lib/utils";
+import { isClosedByOwner, money, normalize } from "@/lib/utils";
 import KindIcon from "@/components/KindIcon";
 import SmartImage from "@/components/SmartImage";
 import OpenBadge from "@/components/OpenBadge";
@@ -13,6 +13,7 @@ import QtyControl from "@/components/QtyControl";
 export default function RestaurantView({ restaurant }: { restaurant: Restaurant }) {
   const { addItem, getQuantity, setQuantity } = useCart();
   const kind = kindInfo(restaurant.kind);
+  const closed = isClosedByOwner(restaurant);
   const [query, setQuery] = useState("");
   const q = normalize(query);
   const visible = q
@@ -61,6 +62,11 @@ export default function RestaurantView({ restaurant }: { restaurant: Restaurant 
           <KindIcon kind={kind.id} size={14} /> {kind.label}
         </p>
         <p className="mt-1 text-sm text-brand-ink/70">{restaurant.description}</p>
+        {closed && (
+          <p className="mt-3 rounded-xl bg-zinc-800 px-3 py-2 text-sm font-semibold text-white">
+            🔒 Cerrado por ahora. Este local no está recibiendo pedidos, vuelve más tarde.
+          </p>
+        )}
         {kind.notice && (
           <p className="mt-3 rounded-xl bg-brand-ink px-3 py-2 text-sm font-semibold text-white">{kind.notice}</p>
         )}
@@ -138,7 +144,9 @@ export default function RestaurantView({ restaurant }: { restaurant: Restaurant 
                       <p className="mt-0.5 line-clamp-2 text-xs text-brand-ink/65">{dish.description}</p>
                       <div className="mt-auto flex items-center justify-between pt-2">
                         <span className="font-display text-lg font-bold text-brand-cocoa">{money(dish.price)}</span>
-                        {qty === 0 ? (
+                        {closed ? (
+                          <span className="rounded-full bg-zinc-200 px-4 py-2 text-sm font-bold text-zinc-600">Cerrado</span>
+                        ) : qty === 0 ? (
                           <button
                             type="button"
                             onClick={() => addItem(restaurant, dish)}
