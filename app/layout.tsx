@@ -7,7 +7,7 @@ import CartBar from "@/components/CartBar";
 import CheckoutSheet from "@/components/CheckoutSheet";
 import ActiveOrderChip from "@/components/ActiveOrderChip";
 import { STORE_CONFIG } from "@/data/menu";
-import { THEME_SCRIPT } from "@/lib/theme";
+import { THEME_SCRIPT } from "@/lib/themeScript";
 
 const outfit = Outfit({ subsets: ["latin"], weight: ["600", "700", "800"], variable: "--font-outfit" });
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
