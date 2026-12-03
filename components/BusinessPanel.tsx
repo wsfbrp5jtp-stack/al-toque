@@ -9,6 +9,8 @@ import { db, friendlyError, uploadImage } from "@/lib/supabase";
 import SmartImage from "@/components/SmartImage";
 import Toast from "@/components/Toast";
 import OrdersTab, { NewOrderBanner, useStoreOrders } from "@/components/OrdersTab";
+import NotificationsTab from "@/components/NotificationsTab";
+import { isOpenNow } from "@/lib/utils";
 import {
   Card,
   Field,
@@ -23,7 +25,7 @@ import {
   TextInput,
 } from "@/components/ui";
 
-type Tab = "pedidos" | "local" | "menu" | "beneficios";
+type Tab = "pedidos" | "local" | "menu" | "beneficios" | "avisos";
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const OTHER = "__otra__";
 
@@ -81,14 +83,16 @@ function Workspace({
       <PageTop title={business.name} back={isAdmin ? "/admin" : "/cuenta"} />
 
       <StatusBanner business={business} />
+      <OpenSwitch business={business} onSaved={setBusiness} notify={setToast} />
       {tab !== "pedidos" && <NewOrderBanner state={orders} onOpen={() => setTab("pedidos")} />}
 
       {/* Pestañas */}
       <div className="sticky top-0 z-20 -mx-4 mb-4 bg-brand-cream/95 px-4 py-2 backdrop-blur">
-        <div className="grid grid-cols-4 rounded-full bg-brand-sand p-1" role="tablist">
+        <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-full bg-brand-sand p-1" role="tablist">
           {(
             [
               ["pedidos", orders.pending > 0 ? `Pedidos (${orders.pending})` : "Pedidos"],
+              ["avisos", "🔔 Avisos"],
               ["menu", kindInfo(business.kind).menuTitle],
               ["beneficios", "Beneficios"],
               ["local", "Mi local"],
@@ -100,7 +104,7 @@ function Workspace({
               role="tab"
               aria-selected={tab === t}
               onClick={() => setTab(t)}
-              className={`h-10 rounded-full px-1 text-[12px] font-bold leading-tight transition ${
+              className={`h-10 shrink-0 whitespace-nowrap rounded-full px-3 text-[13px] font-bold leading-tight transition ${
                 tab === t ? "bg-white text-brand-cocoa shadow-card" : "text-brand-ink/60"
               } ${t === "pedidos" && orders.pending > 0 && tab !== t ? "text-brand-cocoa" : ""}`}
             >
@@ -110,13 +114,102 @@ function Workspace({
         </div>
       </div>
 
-      {tab === "pedidos" && <OrdersTab state={orders} />}
+      {tab === "pedidos" && <OrdersTab state={orders} onSettings={() => setTab("avisos")} />}
+      {tab === "avisos" && (
+        <NotificationsTab state={orders} business={business} onSaved={setBusiness} notify={setToast} />
+      )}
       {tab === "menu" && <MenuTab business={business} reload={reload} notify={setToast} />}
       {tab === "beneficios" && <PromosTab business={business} reload={reload} notify={setToast} />}
       {tab === "local" && <LocalTab business={business} onSaved={setBusiness} notify={setToast} />}
 
       <Toast message={toast} onDone={() => setToast(null)} />
     </main>
+  );
+}
+
+/* ----------------------------- ABIERTO / CERRADO ----------------------------- */
+
+function OpenSwitch({
+  business,
+  onSaved,
+  notify,
+}: {
+  business: BusinessRow;
+  onSaved: (b: BusinessRow) => void;
+  notify: (m: string) => void;
+}) {
+  const [saving, setSaving] = useState<string | null>(null);
+  const mode = business.open_mode ?? "auto";
+  const openBySchedule = isOpenNow({
+    openHour: business.open_hour,
+    closeHour: business.close_hour,
+    openMode: "auto",
+  } as Parameters<typeof isOpenNow>[0]);
+  const open = mode === "abierto" || (mode === "auto" && openBySchedule);
+
+  async function set(next: "auto" | "abierto" | "cerrado") {
+    if (next === mode || saving) return;
+    setSaving(next);
+    try {
+      const rows = await db<BusinessRow[]>(`businesses?id=eq.${encodeURIComponent(business.id)}`, {
+        method: "PATCH",
+        body: { open_mode: next },
+        returnRows: true,
+      });
+      if (rows[0]) onSaved({ ...business, ...rows[0] });
+      notify(
+        next === "abierto"
+          ? "Tu local aparece ABIERTO: ya recibes pedidos"
+          : next === "cerrado"
+            ? "Tu local aparece CERRADO: los clientes no pueden pedir"
+            : "Abrirá y cerrará solo según tu horario",
+      );
+    } catch (e) {
+      notify(friendlyError(e));
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  const options: [typeof mode, string][] = [
+    ["abierto", "🟢 Abierto"],
+    ["cerrado", "🔴 Cerrado"],
+    ["auto", "🕒 Según horario"],
+  ];
+
+  return (
+    <div className={`mb-3 rounded-2xl p-3 shadow-card ${open ? "bg-emerald-50" : "bg-zinc-100"}`}>
+      <p className="mb-2 font-bold text-brand-ink">
+        {open ? "🟢 Tu local está ABIERTO y recibe pedidos" : "🔴 Tu local está CERRADO, no recibe pedidos"}
+      </p>
+      <div className="grid grid-cols-3 gap-1 rounded-full bg-white p-1" role="radiogroup" aria-label="Estado del local">
+        {options.map(([m, label]) => (
+          <button
+            key={m}
+            type="button"
+            role="radio"
+            aria-checked={mode === m}
+            onClick={() => set(m)}
+            className={`flex h-10 items-center justify-center gap-1 rounded-full px-1 text-[13px] font-bold transition ${
+              mode === m
+                ? m === "abierto"
+                  ? "bg-emerald-500 text-white"
+                  : m === "cerrado"
+                    ? "bg-zinc-800 text-white"
+                    : "bg-brand-cocoa text-white"
+                : "text-brand-ink/70"
+            }`}
+          >
+            {saving === m ? <Spinner /> : label}
+          </button>
+        ))}
+      </div>
+      {mode === "auto" && (
+        <p className="mt-2 text-xs text-brand-ink/60">
+          Horario: {business.open_hour} a {business.close_hour}. Cámbialo en «Mi local».
+        </p>
+      )}
+    </div>
   );
 }
 
