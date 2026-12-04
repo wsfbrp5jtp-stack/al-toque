@@ -167,6 +167,8 @@ export default function RiderPanel() {
     setBusy(o.number);
     try {
       const ok = await rpc<boolean>("rider_take", { p_number: o.number });
+      // Avisar al cliente que ya tiene motorizado
+      if (ok) callFunction("pedido-push", { status_update: o.number }).catch(() => null);
       setToast(ok ? `Pedido ${code(o.number)} es tuyo. ¡Ve a recogerlo!` : "Otro motorizado lo tomó primero.");
       await load();
     } catch (e) {
@@ -181,6 +183,8 @@ export default function RiderPanel() {
     setBusy(o.number);
     try {
       await rpc<boolean>("rider_set_status", { p_number: o.number, p_status: status });
+      // Avisar al cliente: va en camino / entregado
+      if (status !== "pendiente") callFunction("pedido-push", { status_update: o.number }).catch(() => null);
       setToast(
         status === "en_camino" ? "¡En camino! El cliente ya ve dónde vas." : status === "entregado" ? "✅ ¡Entregado! Buen trabajo." : "Pedido liberado",
       );
