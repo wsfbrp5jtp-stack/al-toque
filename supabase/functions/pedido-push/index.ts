@@ -4,6 +4,8 @@
 // POST { test: true, business_id } → notificación de prueba (solo el dueño del negocio o un admin).
 // POST { ready: order_number } → avisa al motorizado que el pedido ya está listo para recoger.
 // POST { rider_test: true } → notificación de prueba al motorizado que llama.
+// POST { status_update: order_number } → avisa al cliente (si activó avisos) que el
+//   motorizado va a recoger, va en camino o ya entregó su pedido.
 // Con cada pedido nuevo también se avisa a todos los motorizados aprobados.
 // Las claves se crean solas la primera vez y se guardan en la tabla privada app_secrets.
 import webpush from "npm:web-push@3.6.7";
@@ -142,6 +144,38 @@ Deno.serve(async (req) => {
       });
       const r = await sendAll((subs ?? []) as Sub[], payload, keys, "rider_push");
       return json({ devices: subs?.length ?? 0, ...r });
+    }
+
+    // Avisos al cliente sobre su motorizado (una vez por cada estado)
+    if (body?.status_update) {
+      const num = Number(body.status_update);
+      if (!Number.isInteger(num) || num <= 0) return json({ error: "Pedido inválido" }, 400);
+      const { data: o } = await db
+        .from("orders")
+        .select("delivery_status, track_token, rider_name, cust_notified")
+        .eq("number", num)
+        .maybeSingle();
+      const st = o?.delivery_status as string | undefined;
+      if (!o || !o.track_token || !st || !["asignado", "en_camino", "entregado"].includes(st) || o.cust_notified === st)
+        return json({ sent: 0 });
+      const { data: claimed } = await db
+        .from("orders")
+        .update({ cust_notified: st })
+        .eq("number", num)
+        .eq("delivery_status", st)
+        .or(`cust_notified.is.null,cust_notified.neq.${st}`)
+        .select("number");
+      if (!claimed?.length) return json({ sent: 0 });
+      const rider = o.rider_name || "Tu motorizado";
+      const msg: Record<string, { title: string; body: string }> = {
+        asignado: { title: `🛵 ${rider} va a recoger tu pedido`, body: "Toca para verlo en el mapa." },
+        en_camino: { title: "🛵 ¡Tu pedido va en camino!", body: `${rider} ya salió. Toca para ver por dónde viene.` },
+        entregado: { title: "✅ ¡Pedido entregado!", body: "Gracias por pedir en Al Toque. ¡Buen provecho!" },
+      };
+      const { data: subs } = await db.from("order_push").select("id, endpoint, p256dh, auth").eq("track_token", o.track_token);
+      const payload = JSON.stringify({ ...msg[st], url: `/pedido?t=${o.track_token}` });
+      const r = await sendAll((subs ?? []) as Sub[], payload, keys, "order_push");
+      return json(r);
     }
 
     // El local marcó "listo": avisar al motorizado que lo tomó (una sola vez)
