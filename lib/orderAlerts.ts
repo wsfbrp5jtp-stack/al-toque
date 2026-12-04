@@ -4,7 +4,7 @@
  * algo en la página, por eso el panel tiene el botón "Activar alertas".
  */
 
-import { callFunction, db } from "@/lib/supabase";
+import { callFunction, db, rpc } from "@/lib/supabase";
 
 const PREF_KEY = "altoque-alertas";
 const SETTINGS_KEY = "altoque-avisos";
@@ -362,5 +362,67 @@ export async function riderPushActive(): Promise<boolean> {
     return rows.length > 0;
   } catch {
     return false;
+  }
+}
+
+const ORDER_PUSH_KEY = "altoque-avisos-pedido";
+
+/** ¿Este teléfono ya activó los avisos de este pedido? */
+export function orderPushSaved(token: string): boolean {
+  try {
+    const list = JSON.parse(localStorage.getItem(ORDER_PUSH_KEY) || "[]") as string[];
+    return list.includes(token) && typeof Notification !== "undefined" && Notification.permission === "granted";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Clientes: avisos de su pedido (el motorizado va a recoger, va en camino,
+ * entregado) aunque cierren la página. No necesita cuenta: usa el código del pedido.
+ */
+export async function subscribeOrderPush(token: string): Promise<PushStatus> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+    return isIos() && !isInstalled() ? "iphone-instalar" : "no-soportado";
+  }
+  if (typeof Notification === "undefined") return "no-soportado";
+  if (Notification.permission === "default") {
+    try {
+      await Notification.requestPermission();
+    } catch {
+      /* sigue abajo */
+    }
+  }
+  if (Notification.permission !== "granted") return "bloqueado";
+  try {
+    await registerWorker();
+    const reg = await navigator.serviceWorker.ready;
+    const { publicKey } = await callFunction<{ publicKey: string }>("pedido-push");
+    let sub = await reg.pushManager.getSubscription();
+    const key = base64ToBytes(publicKey);
+    const current = sub?.options?.applicationServerKey;
+    if (sub && current && new Uint8Array(current).toString() !== new Uint8Array(key).toString()) {
+      await sub.unsubscribe();
+      sub = null;
+    }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const j = sub.toJSON();
+    const ok = await rpc<boolean>("order_push_subscribe", {
+      p_token: token,
+      p_endpoint: j.endpoint,
+      p_p256dh: j.keys?.p256dh ?? "",
+      p_auth: j.keys?.auth ?? "",
+    });
+    if (!ok) return "error";
+    try {
+      const list = JSON.parse(localStorage.getItem(ORDER_PUSH_KEY) || "[]") as string[];
+      localStorage.setItem(ORDER_PUSH_KEY, JSON.stringify([token, ...list.filter((t) => t !== token)].slice(0, 20)));
+    } catch {
+      /* sin almacenamiento */
+    }
+    return "activo";
+  } catch (e) {
+    console.error("push pedido", e);
+    return "error";
   }
 }
