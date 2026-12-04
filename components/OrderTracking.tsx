@@ -8,7 +8,25 @@ import { money } from "@/lib/utils";
 import { whatsappUrl } from "@/lib/whatsapp";
 import { getMyOrders } from "@/lib/myOrders";
 import OrderMap, { type MapPoint } from "@/components/OrderMap";
-import { Card, LoadingScreen, Notice, PageTop } from "@/components/ui";
+import { Card, LoadingScreen, Notice, PageTop, Spinner } from "@/components/ui";
+import { orderPushSaved, subscribeOrderPush, type PushStatus } from "@/lib/orderAlerts";
+
+/** Distancia en km entre dos puntos (línea recta) */
+function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const R = 6371;
+  const toRad = (x: number) => (x * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+const PUSH_ERR: Record<Exclude<PushStatus, "activo">, string> = {
+  bloqueado: "Las notificaciones están bloqueadas en este navegador. Actívalas en los ajustes de la página.",
+  "no-soportado": "Este navegador no permite notificaciones. Deja esta página abierta para ver a tu motorizado.",
+  "iphone-instalar": "En iPhone, primero agrega Al Toque a tu pantalla de inicio (Compartir → Agregar a inicio).",
+  error: "No se pudo activar. Intenta de nuevo.",
+};
 
 type StoreStatus = "nuevo" | "recibido" | "listo" | "rechazado";
 
@@ -85,6 +103,24 @@ export default function OrderTracking() {
   const [loading, setLoading] = useState(true);
   const lastKey = useRef<string | null>(null);
   const [flash, setFlash] = useState(false);
+  const [pushOn, setPushOn] = useState(true);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMsg, setPushMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (token) setPushOn(orderPushSaved(token));
+  }, [token]);
+
+  async function activatePush() {
+    if (!token) return;
+    setPushBusy(true);
+    const st = await subscribeOrderPush(token);
+    setPushBusy(false);
+    if (st === "activo") {
+      setPushOn(true);
+      setPushMsg(null);
+    } else setPushMsg(PUSH_ERR[st]);
+  }
 
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("t");
@@ -176,6 +212,14 @@ export default function OrderTracking() {
   const seenAgo = d.rider_at ? Math.max(0, Math.round((Date.now() - new Date(d.rider_at).getTime()) / 1000)) : null;
 
   const steps = ["Enviado", "Recibido", "En camino", "Entregado"];
+  const riderActive = d.delivery_status === "asignado" || d.delivery_status === "en_camino";
+  const km =
+    d.rider_lat != null && d.rider_lng != null && d.lat != null && d.lng != null
+      ? distanceKm({ lat: d.rider_lat, lng: d.rider_lng }, { lat: d.lat, lng: d.lng })
+      : null;
+  // Moto en ciudad: ~20 km/h y un minuto para entregar
+  const etaMin = km != null ? Math.max(1, Math.round((km / 20) * 60 + 1)) : null;
+  const showPushCard = !pushOn && st.key !== "entregado" && st.key !== "rechazado";
 
   return (
     <main className="page-enter space-y-3 px-4 pb-10 pt-4">
@@ -186,19 +230,25 @@ export default function OrderTracking() {
         <p className="mt-1 text-sm">{st.text}</p>
       </div>
 
-      {st.key !== "rechazado" && (
-        <ol className="flex items-center gap-1" aria-label="Avance del pedido">
-          {steps.map((label, i) => {
-            const done = st.step >= i + 1;
-            return (
-              <li key={label} className="flex flex-1 flex-col items-center gap-1">
-                <span className={`h-2 w-full rounded-full ${done ? "bg-brand-cocoa" : "bg-brand-sand"}`} />
-                <span className={`text-xs font-bold ${done ? "text-brand-cocoa" : "text-brand-ink/40"}`}>{label}</span>
-              </li>
-            );
-          })}
-        </ol>
+      {showPushCard && (
+        <Card className="space-y-2">
+          <p className="font-bold">🔔 Avísame cuando salga mi pedido</p>
+          <p className="text-sm text-brand-ink/70">
+            Te llega una notificación cuando el motorizado lo recoja y cuando vaya en camino, con el mapa para verlo. Funciona
+            aunque cierres esta página.
+          </p>
+          <button
+            type="button"
+            disabled={pushBusy}
+            onClick={activatePush}
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand-cocoa font-bold text-white active:scale-[0.99] disabled:opacity-60"
+          >
+            {pushBusy ? <Spinner /> : "🔔"} Activar avisos
+          </button>
+          {pushMsg && <p className="text-sm font-semibold text-red-700">{pushMsg}</p>}
+        </Card>
       )}
+
 
       {(d.delivery_status === "asignado" || d.delivery_status === "en_camino") && (
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-white p-3 shadow-card">
@@ -213,6 +263,11 @@ export default function OrderTracking() {
                     ? `Ubicación actualizada hace ${seenAgo} s`
                     : `Ubicación de hace ${Math.round(seenAgo / 60)} min`}
               </p>
+              {d.delivery_status === "en_camino" && km != null && (
+                <p className="mt-0.5 text-sm font-bold text-emerald-700">
+                  📍 A {km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`} · llega en ~{etaMin} min
+                </p>
+              )}
             </div>
           </div>
           {d.rider_phone && (
@@ -223,9 +278,26 @@ export default function OrderTracking() {
         </div>
       )}
 
-      <OrderMap points={points} height={d.delivery_status === "en_camino" ? 320 : 260} />
+      <OrderMap points={points} height={riderActive ? 340 : 240} />
       {points.length > 0 && (
-        <p className="text-center text-xs text-brand-ink/55">🛍️ Local · 🛵 Motorizado · 🏠 Tu casa · El mapa se actualiza solo.</p>
+        <p className="text-center text-xs text-brand-ink/55">
+          🛍️ Local · 🛵 Motorizado · 🏠 Tu casa ·{" "}
+          {riderActive ? "La moto se mueve en vivo cada 5 segundos." : "El mapa se actualiza solo."}
+        </p>
+      )}
+
+      {st.key !== "rechazado" && (
+        <ol className="flex items-center gap-1" aria-label="Avance del pedido">
+          {steps.map((label, i) => {
+            const done = st.step >= i + 1;
+            return (
+              <li key={label} className="flex flex-1 flex-col items-center gap-1">
+                <span className={`h-2 w-full rounded-full ${done ? "bg-brand-cocoa" : "bg-brand-sand"}`} />
+                <span className={`text-xs font-bold ${done ? "text-brand-cocoa" : "text-brand-ink/40"}`}>{label}</span>
+              </li>
+            );
+          })}
+        </ol>
       )}
 
       {d.stores.map((s) => (
