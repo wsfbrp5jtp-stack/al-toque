@@ -82,7 +82,7 @@ function Workspace({
 
   return (
     <main className="page-enter px-4 pb-10 pt-4">
-      <PageTop title={business.name} back={isAdmin ? "/admin" : "/cuenta"} />
+      <NameHeader business={business} back={isAdmin ? "/admin" : "/cuenta"} onSaved={setBusiness} notify={setToast} />
 
       <StatusBanner business={business} />
       <OpenSwitch business={business} onSaved={setBusiness} notify={setToast} />
@@ -612,6 +612,114 @@ function PromosTab({
 }
 
 /* ------------------------------- MI LOCAL ------------------------------- */
+
+/** Encabezado del panel: nombre del local con botón para cambiarlo. */
+function NameHeader({
+  business,
+  back,
+  onSaved,
+  notify,
+}: {
+  business: BusinessRow;
+  back: string;
+  onSaved: (b: BusinessRow) => void;
+  notify: (m: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(business.name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!editing) setName(business.name);
+  }, [business.name, editing]);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const clean = name.replace(/\s+/g, " ").trim();
+    if (clean.length < 2) return setError("Escribe al menos 2 letras.");
+    if (clean.length > 40) return setError("Máximo 40 caracteres.");
+    if (clean === business.name) return setEditing(false);
+    setBusy(true);
+    setError(null);
+    try {
+      const rows = await db<BusinessRow[]>(`businesses?id=eq.${encodeURIComponent(business.id)}`, {
+        method: "PATCH",
+        body: { name: clean },
+        returnRows: true,
+      });
+      if (!rows[0]) throw new Error("No tienes permiso para cambiar este local.");
+      onSaved({ ...business, name: rows[0].name });
+      setEditing(false);
+      notify("✅ Nombre actualizado. Los clientes ya lo ven así.");
+    } catch (err) {
+      setError(friendlyError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mb-4">
+      <div className="flex items-center gap-3">
+        <Link
+          href={back}
+          aria-label="Volver"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-brand-cocoa shadow-card active:scale-95"
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </Link>
+        {!editing ? (
+          <>
+            <h1 className="min-w-0 flex-1 break-words font-display text-2xl font-extrabold leading-tight text-brand-ink">
+              {business.name}
+            </h1>
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setEditing(true);
+              }}
+              className="flex h-10 shrink-0 items-center gap-1 rounded-full bg-white px-3 text-sm font-bold text-brand-cocoa shadow-card active:scale-95"
+              aria-label="Cambiar el nombre del local"
+            >
+              ✏️ <span className="hidden min-[360px]:inline">Nombre</span>
+            </button>
+          </>
+        ) : (
+          <form onSubmit={save} className="flex min-w-0 flex-1 items-center gap-2" noValidate>
+            <input
+              autoFocus
+              value={name}
+              maxLength={40}
+              onChange={(e) => setName(e.target.value)}
+              aria-label="Nombre del local"
+              className="h-11 min-w-0 flex-1 rounded-xl border-2 border-brand-cocoa bg-white px-3 font-display text-lg font-bold outline-none"
+            />
+            <button
+              type="submit"
+              disabled={busy}
+              className="flex h-11 shrink-0 items-center justify-center rounded-full bg-brand-cocoa px-4 text-sm font-bold text-white active:scale-95 disabled:opacity-60"
+            >
+              {busy ? <Spinner /> : "Guardar"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              aria-label="Cancelar"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-lg font-bold text-brand-ink/60 shadow-card"
+            >
+              ✕
+            </button>
+          </form>
+        )}
+      </div>
+      {error && <p className="mt-2 text-sm font-semibold text-red-600">{error}</p>}
+    </div>
+  );
+}
 
 function LocalTab({
   business,
