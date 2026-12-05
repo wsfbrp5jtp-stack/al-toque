@@ -39,7 +39,8 @@ export default function HomeView() {
   const [showAll, setShowAll] = useState(false);
   const { restaurants, loading } = useRestaurants();
   const auth = useAuth();
-  const firstName = (auth.profile?.full_name || "").trim().split(/\s+/)[0];
+  const rawName = (auth.profile?.full_name || "").trim().split(/\s+/)[0] ?? "";
+  const firstName = rawName ? rawName.charAt(0).toUpperCase() + rawName.slice(1).toLowerCase() : "";
 
   // Filtra locales por tipo de negocio y por texto (nombre del local, un producto o su categoría)
   const results = useMemo(() => {
@@ -302,7 +303,7 @@ function StoreRow({ restaurant, matches }: { restaurant: Restaurant; matches: st
   const k = kindInfo(restaurant.kind).id as BusinessKind;
   const s = KIND_STYLE[k] ?? KIND_STYLE.restaurante;
   const topic = restaurant.dishes[0]?.category || kindInfo(restaurant.kind).label;
-  const parts = [topic, restaurant.deliveryTime, MIN_FEE > 0 ? `Envío desde ${money(MIN_FEE)}` : ""].filter(Boolean);
+  const parts = [topic, restaurant.deliveryTime, MIN_FEE > 0 ? `Envío ${money(MIN_FEE)}` : ""].filter(Boolean);
   return (
     <Link
       href={`/local?id=${encodeURIComponent(restaurant.id)}`}
