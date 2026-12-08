@@ -1,6 +1,6 @@
 "use client";
 
-import { formatClock, maxDeliveryMinutes, useNow } from "@/lib/countdown";
+import ReadyCountdown from "@/components/ReadyCountdown";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { callFunction, db, friendlyError } from "@/lib/supabase";
 import {
@@ -39,6 +39,10 @@ export interface StoreOrderRow {
   status: "nuevo" | "recibido" | "listo" | "rechazado";
   reject_reason?: string;
   created_at: string;
+  /** Minutos en que el local dijo que el plato estará listo (1 a 20). Se elige una sola vez. */
+  prep_minutes?: number | null;
+  /** Hora en que el plato debe estar listo (la pone la base de datos al elegir el tiempo). */
+  ready_by?: string | null;
 }
 
 const POLL_MS = 8000; // revisa pedidos nuevos cada 8 segundos
@@ -199,6 +203,24 @@ export function useStoreOrders(businessId: string) {
     }
   }
 
+  /** Fija (una sola vez) en cuántos minutos estará listo el plato. Desde ahí corre la cuenta regresiva. */
+  async function setPrepTime(o: StoreOrderRow, minutes: number) {
+    const optimistic = new Date(Date.now() + minutes * 60_000).toISOString();
+    setOrders((list) => list.map((x) => (x.id === o.id ? { ...x, prep_minutes: minutes, ready_by: optimistic } : x)));
+    try {
+      const rows = await db<StoreOrderRow[]>(`store_orders?id=eq.${o.id}&select=*`, {
+        method: "PATCH",
+        body: { prep_minutes: minutes },
+        returnRows: true,
+      });
+      const row = rows?.[0];
+      if (row) setOrders((list) => list.map((x) => (x.id === o.id ? { ...x, ...row } : x)));
+    } catch (e) {
+      setError(friendlyError(e));
+      load();
+    }
+  }
+
   return {
     orders,
     loading,
@@ -213,6 +235,7 @@ export function useStoreOrders(businessId: string) {
     disableAlerts,
     sendTest,
     setStatus,
+    setPrepTime,
     reload: load,
   };
 }
@@ -239,12 +262,9 @@ export function NewOrderBanner({ state, onOpen }: { state: StoreOrdersState; onO
 export default function OrdersTab({
   state,
   onSettings,
-  deliveryTime,
 }: {
   state: StoreOrdersState;
   onSettings: () => void;
-  /** Tiempo de entrega del local ("25-35 min"): marca la cuenta regresiva de cada pedido. */
-  deliveryTime?: string;
 }) {
   const { orders, loading, error, alertsOn, needsTap } = state;
 
@@ -267,7 +287,12 @@ export default function OrdersTab({
         </Card>
       ) : (
         orders.map((o) => (
-          <OrderCard key={o.id} order={o} deliveryTime={deliveryTime} onStatus={(s, r) => state.setStatus(o, s, r)} />
+          <OrderCard
+            key={o.id}
+            order={o}
+            onStatus={(s, r) => state.setStatus(o, s, r)}
+            onPrepTime={(m) => state.setPrepTime(o, m)}
+          />
         ))
       )}
     </div>
@@ -336,12 +361,12 @@ const REJECT_REASONS = [
 
 function OrderCard({
   order,
-  deliveryTime,
   onStatus,
+  onPrepTime,
 }: {
   order: StoreOrderRow;
-  deliveryTime?: string;
   onStatus: (s: StoreOrderRow["status"], reason?: string) => void;
+  onPrepTime: (minutes: number) => void;
 }) {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState(REJECT_REASONS[0]);
@@ -366,9 +391,10 @@ function OrderCard({
         </div>
         <StatusPill status={order.status} />
       </div>
-      {(order.status === "nuevo" || order.status === "recibido") && (
-        <OrderCountdown createdAt={order.created_at} deliveryTime={deliveryTime} />
-      )}
+      {order.status === "recibido" && !order.prep_minutes && <PrepTimePicker onPick={onPrepTime} />}
+      {order.status === "recibido" && order.prep_minutes && order.ready_by ? (
+        <ReadyCountdown readyBy={order.ready_by} minutes={order.prep_minutes} />
+      ) : null}
       <ul className="mb-2 space-y-1 text-[15px]">
         {order.items.map((i, k) => (
           <li key={k} className="flex justify-between gap-2">
@@ -438,31 +464,71 @@ function OrderCard({
           </div>
         </div>
       )}
-      {order.status === "recibido" && (
+      {order.status === "recibido" && order.prep_minutes ? (
         <SecondaryButton className="w-full" onClick={() => onStatus("listo")}>
           Listo para el motorizado
         </SecondaryButton>
-      )}
+      ) : null}
     </Card>
   );
 }
 
-/** Tiempo que le queda al pedido para llegar al cliente según el tiempo de entrega del local. */
-function OrderCountdown({ createdAt, deliveryTime }: { createdAt: string; deliveryTime?: string }) {
-  const now = useNow(1000);
-  const minutes = maxDeliveryMinutes(deliveryTime);
-  const left = new Date(createdAt).getTime() + minutes * 60_000 - now;
-  const late = left <= 0;
-  const urgent = !late && left < 10 * 60_000;
+const PREP_OPTIONS = [5, 10, 15, 20];
+
+/** Selección obligatoria después de aceptar: en qué tiempo estará listo el plato. */
+function PrepTimePicker({ onPick }: { onPick: (minutes: number) => void }) {
+  const [sel, setSel] = useState<number | null>(null);
+  const [other, setOther] = useState("");
+  const otherN = Number(other);
+  const otherOk = /^\d{1,2}$/.test(other) && otherN >= 1 && otherN <= 20;
+  const chosen = sel === -1 ? (otherOk ? otherN : null) : sel;
   return (
-    <div
-      role="timer"
-      className={`mb-2 flex items-center justify-between rounded-xl px-3 py-2 text-sm font-bold ${
-        late ? "bg-red-100 text-red-800" : urgent ? "bg-amber-100 text-amber-900" : "bg-emerald-50 text-emerald-800"
-      }`}
-    >
-      <span>{late ? "⚠️ Atrasado" : "⏱️ Quedan para la entrega"}</span>
-      <span className="font-display text-lg tabular-nums">{late ? `+${formatClock(left)}` : formatClock(left)}</span>
+    <div className="mb-3 space-y-2 rounded-xl border-2 border-amber-400 bg-amber-50 p-3">
+      <p className="font-bold text-amber-900">⏱️ ¿En qué tiempo estará listo el plato?</p>
+      <p className="text-xs text-amber-900/80">Obligatorio. El cliente y el motorizado verán la cuenta regresiva. No se puede cambiar.</p>
+      <div className="grid grid-cols-5 gap-2">
+        {PREP_OPTIONS.map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => setSel(m)}
+            className={`h-12 rounded-xl text-sm font-extrabold ${sel === m ? "bg-brand-cocoa text-white" : "border border-amber-300 bg-white text-brand-ink"}`}
+          >
+            {m} min
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => setSel(-1)}
+          className={`h-12 rounded-xl text-sm font-extrabold ${sel === -1 ? "bg-brand-cocoa text-white" : "border border-amber-300 bg-white text-brand-ink"}`}
+        >
+          Otro
+        </button>
+      </div>
+      {sel === -1 && (
+        <div className="flex items-center gap-2">
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={20}
+            autoFocus
+            value={other}
+            onChange={(e) => setOther(e.target.value.replace(/\D/g, "").slice(0, 2))}
+            placeholder="1 a 20"
+            className="h-12 w-full rounded-xl border border-amber-300 bg-white px-3 text-center text-xl font-extrabold text-[#1D1D1F] outline-none"
+          />
+          <span className="shrink-0 font-bold text-amber-900">min</span>
+        </div>
+      )}
+      <button
+        type="button"
+        disabled={chosen == null}
+        onClick={() => chosen != null && onPick(chosen)}
+        className="flex h-12 w-full items-center justify-center rounded-full bg-emerald-600 font-bold text-white disabled:opacity-50"
+      >
+        {chosen != null ? `Confirmar: listo en ${chosen} min` : "Elige un tiempo"}
+      </button>
     </div>
   );
 }
