@@ -21,6 +21,8 @@ export interface BusinessRow {
   lng?: number | null;
   notify_enabled?: boolean;
   delivery_time: string;
+  /** true cuando el local ya eligió su tiempo de entrega (solo el admin lo cambia después). */
+  delivery_time_locked?: boolean;
   phone: string;
   contact_email: string;
   status: "pendiente" | "aprobado" | "rechazado";
