@@ -86,6 +86,7 @@ function Workspace({
 
       <StatusBanner business={business} />
       <OpenSwitch business={business} onSaved={setBusiness} notify={setToast} />
+      <DeliveryTimeCard business={business} onSaved={setBusiness} notify={setToast} />
       {tab !== "pedidos" && <NewOrderBanner state={orders} onOpen={() => setTab("pedidos")} />}
 
       {/* Pestañas */}
@@ -130,6 +131,161 @@ function Workspace({
 }
 
 /* ----------------------------- ABIERTO / CERRADO ----------------------------- */
+
+/** Tiempos de entrega listos para tocar (en minutos). */
+const DELIVERY_PRESETS: [number, number][] = [
+  [15, 25],
+  [20, 30],
+  [25, 35],
+  [30, 40],
+  [40, 50],
+  [45, 60],
+];
+
+/** Lee "25-35 min" (o "30 min") y devuelve [25, 35]. */
+function parseDeliveryTime(text: string): [number, number] | null {
+  const nums = (text.match(/\d+/g) ?? []).map(Number).filter((n) => n > 0);
+  if (nums.length === 0) return null;
+  const a = nums[0];
+  const b = nums[1] ?? nums[0];
+  return [Math.min(a, b), Math.max(a, b)];
+}
+
+function formatDeliveryTime(min: number, max: number) {
+  return min === max ? `${min} min` : `${min}-${max} min`;
+}
+
+/** Tarjeta para que el local cambie su tiempo de entrega con un toque. */
+function DeliveryTimeCard({
+  business,
+  onSaved,
+  notify,
+}: {
+  business: BusinessRow;
+  onSaved: (b: BusinessRow) => void;
+  notify: (m: string) => void;
+}) {
+  const current = business.delivery_time || "";
+  const parsed = parseDeliveryTime(current);
+  const [open, setOpen] = useState(false);
+  const [min, setMin] = useState(String(parsed?.[0] ?? 25));
+  const [max, setMax] = useState(String(parsed?.[1] ?? 35));
+  const [saving, setSaving] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const p = parseDeliveryTime(business.delivery_time || "");
+    if (p) {
+      setMin(String(p[0]));
+      setMax(String(p[1]));
+    }
+  }, [business.delivery_time]);
+
+  async function save(text: string) {
+    if (saving) return;
+    if (text === current) {
+      setOpen(false);
+      return;
+    }
+    setSaving(text);
+    setError(null);
+    try {
+      const rows = await db<BusinessRow[]>(`businesses?id=eq.${encodeURIComponent(business.id)}`, {
+        method: "PATCH",
+        body: { delivery_time: text },
+        returnRows: true,
+      });
+      if (!rows[0]) throw new Error("No tienes permiso para cambiar este local.");
+      onSaved({ ...business, ...rows[0], dishes: business.dishes, promotions: business.promotions });
+      setOpen(false);
+      notify(`⏱️ Tiempo de entrega: ${text}. Los clientes ya lo ven.`);
+    } catch (err) {
+      setError(friendlyError(err));
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  function saveCustom(e: FormEvent) {
+    e.preventDefault();
+    const a = Number(min);
+    const b = Number(max);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a < 5 || b < 5) return setError("Escribe minutos válidos (5 o más).");
+    if (a > 180 || b > 180) return setError("Máximo 180 minutos.");
+    if (a > b) return setError("El primer número debe ser menor o igual al segundo.");
+    save(formatDeliveryTime(Math.round(a), Math.round(b)));
+  }
+
+  return (
+    <div className="mb-3 rounded-2xl bg-white p-3 shadow-card">
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-sand text-xl">
+          ⏱️
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold text-brand-ink/60">Tiempo de entrega que ven los clientes</p>
+          <p className="font-display text-lg font-extrabold text-brand-ink">{current || "Sin definir"}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setError(null);
+            setOpen((v) => !v);
+          }}
+          aria-expanded={open}
+          className="h-10 shrink-0 rounded-full bg-brand-sand px-4 text-sm font-bold text-brand-cocoa active:scale-95"
+        >
+          {open ? "Cerrar" : "Cambiar"}
+        </button>
+      </div>
+
+      {open && (
+        <div className="mt-3 space-y-3 border-t border-black/5 pt-3">
+          <p className="text-sm text-brand-ink/70">Toca uno. Si tienes muchos pedidos, sube el tiempo para que el cliente sepa cuánto esperar.</p>
+          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Tiempo de entrega">
+            {DELIVERY_PRESETS.map(([a, b]) => {
+              const text = formatDeliveryTime(a, b);
+              const active = text === current;
+              return (
+                <button
+                  key={text}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  disabled={!!saving}
+                  onClick={() => save(text)}
+                  className={`flex h-11 items-center justify-center rounded-xl text-sm font-bold transition active:scale-95 ${
+                    active ? "bg-brand-cocoa text-white" : "bg-brand-sand text-brand-ink"
+                  }`}
+                >
+                  {saving === text ? <Spinner /> : text}
+                </button>
+              );
+            })}
+          </div>
+          <form onSubmit={saveCustom} className="flex items-end gap-2" noValidate>
+            <label className="flex-1">
+              <span className="mb-1 block text-xs font-semibold text-brand-ink/60">Desde (min)</span>
+              <TextInput type="number" inputMode="numeric" min={5} max={180} value={min} onChange={(e) => setMin(e.target.value)} />
+            </label>
+            <label className="flex-1">
+              <span className="mb-1 block text-xs font-semibold text-brand-ink/60">Hasta (min)</span>
+              <TextInput type="number" inputMode="numeric" min={5} max={180} value={max} onChange={(e) => setMax(e.target.value)} />
+            </label>
+            <button
+              type="submit"
+              disabled={!!saving}
+              className="h-12 shrink-0 rounded-xl bg-brand-cocoa px-4 text-sm font-bold text-white active:scale-95"
+            >
+              Guardar
+            </button>
+          </form>
+          {error && <Notice tone="error">{error}</Notice>}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function OpenSwitch({
   business,
@@ -738,7 +894,6 @@ function LocalTab({
     schedule: business.schedule,
     open_hour: business.open_hour,
     close_hour: business.close_hour,
-    delivery_time: business.delivery_time,
     phone: business.phone,
   });
   const [busy, setBusy] = useState(false);
@@ -797,9 +952,6 @@ function LocalTab({
             <TextInput type="time" value={form.close_hour} onChange={(e) => set("close_hour")(e.target.value)} />
           </Field>
         </div>
-        <Field label="Tiempo de entrega">
-          <TextInput value={form.delivery_time} onChange={(e) => set("delivery_time")(e.target.value)} placeholder="25-35 min" />
-        </Field>
         <Field label="Celular del negocio">
           <TextInput value={form.phone} onChange={(e) => set("phone")(e.target.value)} type="tel" inputMode="tel" />
         </Field>
