@@ -134,32 +134,20 @@ function Workspace({
 
 /* ----------------------------- ABIERTO / CERRADO ----------------------------- */
 
-/** Tiempos de entrega listos para tocar (en minutos). */
-const DELIVERY_PRESETS: [number, number][] = [
-  [15, 25],
-  [20, 30],
-  [25, 35],
-  [30, 40],
-  [40, 50],
-  [45, 60],
-];
+/** Límite de minutos que un local puede poner como tiempo de entrega. */
+const DELIVERY_MIN = 1;
+const DELIVERY_MAX = 20;
 
-/** Lee "25-35 min" (o "30 min") y devuelve [25, 35]. */
-function parseDeliveryTime(text: string): [number, number] | null {
-  const nums = (text.match(/\d+/g) ?? []).map(Number).filter((n) => n > 0);
-  if (nums.length === 0) return null;
-  const a = nums[0];
-  const b = nums[1] ?? nums[0];
-  return [Math.min(a, b), Math.max(a, b)];
-}
-
-function formatDeliveryTime(min: number, max: number) {
-  return min === max ? `${min} min` : `${min}-${max} min`;
+/** "15 min" → 15 (el primer número del texto). */
+function deliveryMinutes(text: string): number | null {
+  const n = Number((text.match(/\d+/) ?? [])[0]);
+  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 /**
- * Tiempo de entrega del local. El local lo elige UNA sola vez y queda fijo;
- * después solo el administrador puede cambiarlo (también lo protege la base de datos).
+ * Tiempo de entrega del local: un solo número de minutos (1 a 20).
+ * El local lo escribe, toca «Aceptar» y queda fijo; después solo el administrador
+ * puede cambiarlo (la base de datos también lo protege).
  */
 function DeliveryTimeCard({
   business,
@@ -175,21 +163,18 @@ function DeliveryTimeCard({
   const current = business.delivery_time || "";
   const locked = !!business.delivery_time_locked;
   const canEdit = isAdmin || !locked;
-  const parsed = parseDeliveryTime(current);
   const [open, setOpen] = useState(false);
-  const [min, setMin] = useState(String(parsed?.[0] ?? 25));
-  const [max, setMax] = useState(String(parsed?.[1] ?? 35));
-  const [pending, setPending] = useState<string | null>(null);
+  const [mins, setMins] = useState(() => {
+    const n = deliveryMinutes(current);
+    return n && n <= DELIVERY_MAX ? String(n) : "";
+  });
+  const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const p = parseDeliveryTime(business.delivery_time || "");
-    if (p) {
-      setMin(String(p[0]));
-      setMax(String(p[1]));
-    }
-  }, [business.delivery_time]);
+  const n = Number(mins);
+  const valid = /^\d{1,2}$/.test(mins) && n >= DELIVERY_MIN && n <= DELIVERY_MAX;
+  const text = `${n} min`;
 
   async function patch(body: Record<string, unknown>, okMsg: string) {
     setSaving(true);
@@ -203,7 +188,7 @@ function DeliveryTimeCard({
       if (!rows[0]) throw new Error("No tienes permiso para cambiar este local.");
       onSaved({ ...business, ...rows[0], dishes: business.dishes, promotions: business.promotions });
       setOpen(false);
-      setPending(null);
+      setConfirming(false);
       notify(okMsg);
     } catch (err) {
       setError(friendlyError(err));
@@ -212,26 +197,13 @@ function DeliveryTimeCard({
     }
   }
 
-  /** El admin guarda directo; el local primero confirma porque es una sola vez. */
-  function choose(text: string) {
-    if (saving) return;
-    setError(null);
-    if (isAdmin) {
-      if (text === current) return setOpen(false);
-      patch({ delivery_time: text }, `⏱️ Tiempo de entrega: ${text}.`);
-    } else {
-      setPending(text);
-    }
-  }
-
-  function chooseCustom(e: FormEvent) {
+  function accept(e: FormEvent) {
     e.preventDefault();
-    const a = Number(min);
-    const b = Number(max);
-    if (!Number.isFinite(a) || !Number.isFinite(b) || a < 5 || b < 5) return setError("Escribe minutos válidos (5 o más).");
-    if (a > 180 || b > 180) return setError("Máximo 180 minutos.");
-    if (a > b) return setError("El primer número debe ser menor o igual al segundo.");
-    choose(formatDeliveryTime(Math.round(a), Math.round(b)));
+    if (saving) return;
+    if (!valid) return setError(`Escribe un número de ${DELIVERY_MIN} a ${DELIVERY_MAX} minutos.`);
+    setError(null);
+    if (isAdmin) patch({ delivery_time: text }, `⏱️ Tiempo de entrega: ${text}.`);
+    else setConfirming(true);
   }
 
   return (
@@ -242,20 +214,21 @@ function DeliveryTimeCard({
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold text-brand-ink/60">Tiempo de entrega que ven los clientes</p>
-          <p className="font-display text-lg font-extrabold text-brand-ink">{current || "Sin definir"}</p>
+          <p className="font-display text-lg font-extrabold text-brand-ink">
+            {locked || isAdmin ? current || "Sin definir" : "Aún no lo eliges"}
+          </p>
         </div>
-        {canEdit && (
+        {canEdit && !open && (
           <button
             type="button"
             onClick={() => {
               setError(null);
-              setPending(null);
-              setOpen((v) => !v);
+              setConfirming(false);
+              setOpen(true);
             }}
-            aria-expanded={open}
-            className="h-10 shrink-0 rounded-full bg-brand-sand px-4 text-sm font-bold text-brand-cocoa active:scale-95"
+            className="h-10 shrink-0 rounded-full bg-brand-cocoa px-4 text-sm font-bold text-white active:scale-95"
           >
-            {open ? "Cerrar" : isAdmin ? "Cambiar" : "Elegir"}
+            {isAdmin ? "Cambiar" : "Poner tiempo"}
           </button>
         )}
       </div>
@@ -264,7 +237,9 @@ function DeliveryTimeCard({
         <p className="mt-2 text-xs text-brand-ink/60">Ya quedó fijado. Si necesitas cambiarlo, escríbele a Al Toque.</p>
       )}
       {!locked && !isAdmin && !open && (
-        <p className="mt-2 text-xs text-brand-ink/60">Puedes elegirlo una sola vez. Después queda fijo.</p>
+        <p className="mt-2 text-xs text-brand-ink/60">
+          Escribe de {DELIVERY_MIN} a {DELIVERY_MAX} minutos. Solo puedes ponerlo una vez.
+        </p>
       )}
       {isAdmin && locked && !open && (
         <div className="mt-2 flex items-center justify-between gap-2">
@@ -272,73 +247,65 @@ function DeliveryTimeCard({
           <button
             type="button"
             disabled={saving}
-            onClick={() => patch({ delivery_time_locked: false }, "🔓 El local puede elegir su tiempo otra vez.")}
+            onClick={() => patch({ delivery_time_locked: false }, "🔓 El local puede poner su tiempo otra vez.")}
             className="h-9 rounded-full bg-brand-sand px-3 text-xs font-bold text-brand-cocoa active:scale-95"
           >
-            🔓 Dejar que lo elija otra vez
+            🔓 Dejar que lo ponga otra vez
           </button>
         </div>
       )}
 
-      {open && canEdit && !pending && (
-        <div className="mt-3 space-y-3 border-t border-black/5 pt-3">
-          <p className="text-sm text-brand-ink/70">
-            {isAdmin
-              ? "Como administrador puedes cambiarlo cuando quieras."
-              : "Elige con cuidado: solo puedes fijarlo una vez."}
-          </p>
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Tiempo de entrega">
-            {DELIVERY_PRESETS.map(([a, b]) => {
-              const text = formatDeliveryTime(a, b);
-              const active = text === current;
-              return (
-                <button
-                  key={text}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  disabled={saving}
-                  onClick={() => choose(text)}
-                  className={`flex h-11 items-center justify-center rounded-xl text-sm font-bold transition active:scale-95 ${
-                    active ? "bg-brand-cocoa text-white" : "bg-brand-sand text-brand-ink"
-                  }`}
-                >
-                  {text}
-                </button>
-              );
-            })}
-          </div>
-          <form onSubmit={chooseCustom} className="flex items-end gap-2" noValidate>
-            <label className="flex-1">
-              <span className="mb-1 block text-xs font-semibold text-brand-ink/60">Desde (min)</span>
-              <TextInput type="number" inputMode="numeric" min={5} max={180} value={min} onChange={(e) => setMin(e.target.value)} />
-            </label>
-            <label className="flex-1">
-              <span className="mb-1 block text-xs font-semibold text-brand-ink/60">Hasta (min)</span>
-              <TextInput type="number" inputMode="numeric" min={5} max={180} value={max} onChange={(e) => setMax(e.target.value)} />
-            </label>
+      {open && canEdit && !confirming && (
+        <form onSubmit={accept} className="mt-3 space-y-3 border-t border-black/5 pt-3" noValidate>
+          <label className="block">
+            <span className="mb-1 block text-sm font-semibold text-brand-ink">
+              ¿En cuántos minutos entregas? ({DELIVERY_MIN} a {DELIVERY_MAX})
+            </span>
+            <div className="flex items-center gap-2">
+              <TextInput
+                type="number"
+                inputMode="numeric"
+                min={DELIVERY_MIN}
+                max={DELIVERY_MAX}
+                step={1}
+                autoFocus
+                value={mins}
+                onChange={(e) => setMins(e.target.value.replace(/\D/g, "").slice(0, 2))}
+                placeholder="Ej. 15"
+                className="text-center text-2xl font-extrabold"
+              />
+              <span className="shrink-0 text-lg font-bold text-brand-ink/70">min</span>
+            </div>
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => setOpen(false)}
+              className="h-12 rounded-xl bg-brand-sand text-sm font-bold text-brand-ink active:scale-95"
+            >
+              Cancelar
+            </button>
             <button
               type="submit"
-              disabled={saving}
-              className="h-12 shrink-0 rounded-xl bg-brand-cocoa px-4 text-sm font-bold text-white active:scale-95"
+              disabled={saving || !valid}
+              className="flex h-12 items-center justify-center rounded-xl bg-brand-cocoa text-sm font-bold text-white active:scale-95 disabled:opacity-50"
             >
-              {saving ? <Spinner /> : "Guardar"}
+              {saving ? <Spinner /> : "Aceptar"}
             </button>
-          </form>
-        </div>
+          </div>
+        </form>
       )}
 
-      {pending && !isAdmin && (
+      {confirming && !isAdmin && (
         <div className="mt-3 space-y-3 rounded-xl bg-brand-sand p-3">
-          <p className="text-sm font-bold text-brand-ink">
-            ¿Fijar tu tiempo de entrega en {pending}?
-          </p>
+          <p className="text-sm font-bold text-brand-ink">¿Fijar tu tiempo de entrega en {text}?</p>
           <p className="text-sm text-brand-ink/70">Después ya no podrás cambiarlo tú. Solo Al Toque podrá modificarlo.</p>
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               disabled={saving}
-              onClick={() => setPending(null)}
+              onClick={() => setConfirming(false)}
               className="h-11 rounded-xl bg-white text-sm font-bold text-brand-ink active:scale-95"
             >
               Volver
@@ -346,10 +313,10 @@ function DeliveryTimeCard({
             <button
               type="button"
               disabled={saving}
-              onClick={() => patch({ delivery_time: pending }, `🔒 Tiempo de entrega fijado: ${pending}.`)}
+              onClick={() => patch({ delivery_time: text }, `🔒 Tiempo de entrega fijado: ${text}.`)}
               className="flex h-11 items-center justify-center rounded-xl bg-brand-cocoa text-sm font-bold text-white active:scale-95"
             >
-              {saving ? <Spinner /> : "Sí, fijarlo"}
+              {saving ? <Spinner /> : "Sí, aceptar"}
             </button>
           </div>
         </div>
