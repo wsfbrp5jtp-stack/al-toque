@@ -1,5 +1,6 @@
 "use client";
 
+import { formatClock, maxDeliveryMinutes, useNow } from "@/lib/countdown";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { callFunction, db, friendlyError } from "@/lib/supabase";
 import {
@@ -235,7 +236,16 @@ export function NewOrderBanner({ state, onOpen }: { state: StoreOrdersState; onO
   );
 }
 
-export default function OrdersTab({ state, onSettings }: { state: StoreOrdersState; onSettings: () => void }) {
+export default function OrdersTab({
+  state,
+  onSettings,
+  deliveryTime,
+}: {
+  state: StoreOrdersState;
+  onSettings: () => void;
+  /** Tiempo de entrega del local ("25-35 min"): marca la cuenta regresiva de cada pedido. */
+  deliveryTime?: string;
+}) {
   const { orders, loading, error, alertsOn, needsTap } = state;
 
   return (
@@ -256,7 +266,9 @@ export default function OrdersTab({ state, onSettings }: { state: StoreOrdersSta
           <p className="text-center text-brand-ink/60">Todavía no tienes pedidos. Cuando un cliente te pida algo, aparecerá aquí y sonará el timbre.</p>
         </Card>
       ) : (
-        orders.map((o) => <OrderCard key={o.id} order={o} onStatus={(s, r) => state.setStatus(o, s, r)} />)
+        orders.map((o) => (
+          <OrderCard key={o.id} order={o} deliveryTime={deliveryTime} onStatus={(s, r) => state.setStatus(o, s, r)} />
+        ))
       )}
     </div>
   );
@@ -324,9 +336,11 @@ const REJECT_REASONS = [
 
 function OrderCard({
   order,
+  deliveryTime,
   onStatus,
 }: {
   order: StoreOrderRow;
+  deliveryTime?: string;
   onStatus: (s: StoreOrderRow["status"], reason?: string) => void;
 }) {
   const [rejecting, setRejecting] = useState(false);
@@ -352,6 +366,9 @@ function OrderCard({
         </div>
         <StatusPill status={order.status} />
       </div>
+      {(order.status === "nuevo" || order.status === "recibido") && (
+        <OrderCountdown createdAt={order.created_at} deliveryTime={deliveryTime} />
+      )}
       <ul className="mb-2 space-y-1 text-[15px]">
         {order.items.map((i, k) => (
           <li key={k} className="flex justify-between gap-2">
@@ -427,6 +444,26 @@ function OrderCard({
         </SecondaryButton>
       )}
     </Card>
+  );
+}
+
+/** Tiempo que le queda al pedido para llegar al cliente según el tiempo de entrega del local. */
+function OrderCountdown({ createdAt, deliveryTime }: { createdAt: string; deliveryTime?: string }) {
+  const now = useNow(1000);
+  const minutes = maxDeliveryMinutes(deliveryTime);
+  const left = new Date(createdAt).getTime() + minutes * 60_000 - now;
+  const late = left <= 0;
+  const urgent = !late && left < 10 * 60_000;
+  return (
+    <div
+      role="timer"
+      className={`mb-2 flex items-center justify-between rounded-xl px-3 py-2 text-sm font-bold ${
+        late ? "bg-red-100 text-red-800" : urgent ? "bg-amber-100 text-amber-900" : "bg-emerald-50 text-emerald-800"
+      }`}
+    >
+      <span>{late ? "⚠️ Atrasado" : "⏱️ Quedan para la entrega"}</span>
+      <span className="font-display text-lg tabular-nums">{late ? `+${formatClock(left)}` : formatClock(left)}</span>
+    </div>
   );
 }
 
