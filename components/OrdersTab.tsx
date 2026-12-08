@@ -39,7 +39,7 @@ export interface StoreOrderRow {
   status: "nuevo" | "recibido" | "listo" | "rechazado";
   reject_reason?: string;
   created_at: string;
-  /** Minutos en que el local dijo que el plato estará listo (1 a 20). Se elige una sola vez. */
+  /** Minutos en que el local dijo que el plato estará listo (1 a 40). Se elige una sola vez. */
   prep_minutes?: number | null;
   /** Hora en que el plato debe estar listo (la pone la base de datos al elegir el tiempo). */
   ready_by?: string | null;
@@ -473,20 +473,20 @@ function OrderCard({
   );
 }
 
-const PREP_OPTIONS = [5, 10, 15, 20];
+const PREP_OPTIONS = [5, 10, 15, 20, 30, 40];
 
 /** Selección obligatoria después de aceptar: en qué tiempo estará listo el plato. */
 function PrepTimePicker({ onPick }: { onPick: (minutes: number) => void }) {
   const [sel, setSel] = useState<number | null>(null);
   const [other, setOther] = useState("");
   const otherN = Number(other);
-  const otherOk = /^\d{1,2}$/.test(other) && otherN >= 1 && otherN <= 20;
+  const otherOk = /^\d{1,2}$/.test(other) && otherN >= 1 && otherN <= 40;
   const chosen = sel === -1 ? (otherOk ? otherN : null) : sel;
   return (
     <div className="mb-3 space-y-2 rounded-xl border-2 border-amber-400 bg-amber-50 p-3">
       <p className="font-bold text-amber-900">⏱️ ¿En qué tiempo estará listo el plato?</p>
       <p className="text-xs text-amber-900/80">Obligatorio. El cliente y el motorizado verán la cuenta regresiva. No se puede cambiar.</p>
-      <div className="grid grid-cols-5 gap-2">
+      <div className="grid grid-cols-4 gap-2">
         {PREP_OPTIONS.map((m) => (
           <button
             key={m}
@@ -511,11 +511,11 @@ function PrepTimePicker({ onPick }: { onPick: (minutes: number) => void }) {
             type="number"
             inputMode="numeric"
             min={1}
-            max={20}
+            max={40}
             autoFocus
             value={other}
             onChange={(e) => setOther(e.target.value.replace(/\D/g, "").slice(0, 2))}
-            placeholder="1 a 20"
+            placeholder="1 a 40"
             className="h-12 w-full rounded-xl border border-amber-300 bg-white px-3 text-center text-xl font-extrabold text-[#1D1D1F] outline-none"
           />
           <span className="shrink-0 font-bold text-amber-900">min</span>
