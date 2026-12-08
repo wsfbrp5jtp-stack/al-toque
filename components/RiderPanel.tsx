@@ -10,6 +10,7 @@ import { whatsappUrl } from "@/lib/whatsapp";
 import { playOrderSound, riderPushActive, subscribeRiderPush, unlockAlerts, type PushStatus } from "@/lib/orderAlerts";
 import { callFunction } from "@/lib/supabase";
 import OrderMap, { type MapPoint } from "@/components/OrderMap";
+import ReadyCountdown from "@/components/ReadyCountdown";
 import Toast from "@/components/Toast";
 import { Card, LoadingScreen, Notice, PageTop, SecondaryButton, Spinner } from "@/components/ui";
 
@@ -22,6 +23,9 @@ interface RiderStore {
   lng: number | null;
   items: { name: string; quantity: number }[];
   subtotal: number;
+  /** Minutos en que el local dijo que estará listo, y la hora en que debe estarlo. */
+  prep_minutes?: number | null;
+  ready_by?: string | null;
 }
 
 interface RiderOrder {
@@ -345,19 +349,31 @@ export default function RiderPanel() {
   );
 }
 
+/** Cuenta regresiva del local: en cuánto estará listo para recoger. */
+function StorePrepTime({ s }: { s: RiderStore }) {
+  if (s.status === "recibido" && s.ready_by && s.prep_minutes)
+    return <ReadyCountdown readyBy={s.ready_by} minutes={s.prep_minutes} compact />;
+  if (s.status === "recibido") return <p className="text-xs font-semibold text-amber-800">⏳ El local está indicando el tiempo…</p>;
+  if (s.status === "nuevo") return <p className="text-xs font-semibold text-brand-ink/60">⏳ Esperando que el local acepte</p>;
+  return null;
+}
+
 function StoresList({ stores }: { stores: RiderStore[] }) {
   return (
     <ul className="space-y-1 text-sm">
       {stores
         .filter((s) => s.status !== "rechazado")
         .map((s) => (
-          <li key={s.business_id} className="flex items-center justify-between gap-2">
-            <span>
-              🛍️ <b>{s.name}</b> · {s.items.reduce((a, i) => a + Number(i.quantity), 0)} productos
-            </span>
-            <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${storeBadge(s.status)[1]}`}>
-              {storeBadge(s.status)[0]}
-            </span>
+          <li key={s.business_id} className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span>
+                🛍️ <b>{s.name}</b> · {s.items.reduce((a, i) => a + Number(i.quantity), 0)} productos
+              </span>
+              <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${storeBadge(s.status)[1]}`}>
+                {storeBadge(s.status)[0]}
+              </span>
+            </div>
+            <StorePrepTime s={s} />
           </li>
         ))}
     </ul>
@@ -408,6 +424,7 @@ function MyDelivery({
                 {storeBadge(s.status)[0]}
               </span>
             </p>
+            <StorePrepTime s={s} />
             <p className="text-sm text-brand-ink/70">{s.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}</p>
             <div className="flex gap-3 text-sm font-bold text-brand-cocoa">
               {s.lat != null && s.lng != null && (
