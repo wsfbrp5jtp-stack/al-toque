@@ -10,6 +10,8 @@ import { getMyOrders } from "@/lib/myOrders";
 import OrderMap, { type MapPoint } from "@/components/OrderMap";
 import { Card, LoadingScreen, Notice, PageTop, Spinner } from "@/components/ui";
 import { orderPushSaved, subscribeOrderPush, type PushStatus } from "@/lib/orderAlerts";
+import { useRestaurants } from "@/lib/data";
+import { formatClock, maxDeliveryMinutes, useNow } from "@/lib/countdown";
 
 /** Distancia en km entre dos puntos (línea recta) */
 function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
@@ -220,6 +222,7 @@ export default function OrderTracking() {
   // Moto en ciudad: ~20 km/h y un minuto para entregar
   const etaMin = km != null ? Math.max(1, Math.round((km / 20) * 60 + 1)) : null;
   const showPushCard = !pushOn && st.key !== "entregado" && st.key !== "rechazado";
+  const showCountdown = st.key !== "entregado" && st.key !== "rechazado";
 
   return (
     <main className="page-enter space-y-3 px-4 pb-10 pt-4">
@@ -229,6 +232,8 @@ export default function OrderTracking() {
         <p className="font-display text-xl font-extrabold">{st.title}</p>
         <p className="mt-1 text-sm">{st.text}</p>
       </div>
+
+      {showCountdown && <DeliveryCountdown data={d} />}
 
       {showPushCard && (
         <Card className="space-y-2">
@@ -347,5 +352,50 @@ export default function OrderTracking() {
         Volver al inicio
       </Link>
     </main>
+  );
+}
+
+/**
+ * Cuenta regresiva hasta la hora máxima de entrega: desde que se hizo el pedido
+ * más el tiempo de entrega del local más lento del pedido.
+ */
+function DeliveryCountdown({ data }: { data: TrackData }) {
+  const { restaurants } = useRestaurants();
+  const now = useNow(1000);
+  const live = data.stores.filter((s) => s.status !== "rechazado");
+  const minutes = Math.max(
+    0,
+    ...live.map((s) => maxDeliveryMinutes(restaurants.find((r) => r.id === s.business_id)?.deliveryTime)),
+  ) || 35;
+  const start = new Date(data.created_at).getTime();
+  const end = start + minutes * 60_000;
+  const left = end - now;
+  const late = left <= 0;
+  const pct = Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100));
+  const at = new Date(end).toLocaleTimeString("es-EC", { hour: "2-digit", minute: "2-digit" });
+
+  return (
+    <div className={`rounded-2xl p-4 shadow-card ${late ? "bg-amber-50" : "bg-white"}`} role="timer" aria-live="off">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold text-[#1D1D1F]/60">{late ? "Ya casi llega" : "Tu pedido llega en"}</p>
+          <p className={`font-display text-4xl font-extrabold tabular-nums ${late ? "text-amber-700" : "text-[#1D1D1F]"}`}>
+            {late ? `+${formatClock(left)}` : formatClock(left)}
+          </p>
+        </div>
+        <span aria-hidden="true" className="text-4xl">⏱️</span>
+      </div>
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#F1F1F3]">
+        <div
+          className={`h-full rounded-full transition-[width] duration-1000 ${late ? "bg-amber-500" : "bg-[#E30613]"}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <p className="mt-2 text-xs text-[#1D1D1F]/60">
+        {late
+          ? "Está tardando un poco más de lo previsto. Tu pedido sigue en marcha."
+          : `Hora estimada de llegada: ${at} (máximo ${minutes} min).`}
+      </p>
+    </div>
   );
 }
