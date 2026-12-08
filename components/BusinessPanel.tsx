@@ -86,7 +86,7 @@ function Workspace({
 
       <StatusBanner business={business} />
       <OpenSwitch business={business} onSaved={setBusiness} notify={setToast} />
-      <DeliveryTimeCard business={business} onSaved={setBusiness} notify={setToast} />
+      <DeliveryTimeCard business={business} isAdmin={isAdmin} onSaved={setBusiness} notify={setToast} />
       {tab !== "pedidos" && <NewOrderBanner state={orders} onOpen={() => setTab("pedidos")} />}
 
       {/* Pestañas */}
@@ -117,7 +117,9 @@ function Workspace({
         </div>
       </div>
 
-      {tab === "pedidos" && <OrdersTab state={orders} onSettings={() => setTab("avisos")} />}
+      {tab === "pedidos" && (
+        <OrdersTab state={orders} deliveryTime={business.delivery_time} onSettings={() => setTab("avisos")} />
+      )}
       {tab === "avisos" && (
         <NotificationsTab state={orders} business={business} onSaved={setBusiness} notify={setToast} />
       )}
@@ -155,22 +157,30 @@ function formatDeliveryTime(min: number, max: number) {
   return min === max ? `${min} min` : `${min}-${max} min`;
 }
 
-/** Tarjeta para que el local cambie su tiempo de entrega con un toque. */
+/**
+ * Tiempo de entrega del local. El local lo elige UNA sola vez y queda fijo;
+ * después solo el administrador puede cambiarlo (también lo protege la base de datos).
+ */
 function DeliveryTimeCard({
   business,
+  isAdmin,
   onSaved,
   notify,
 }: {
   business: BusinessRow;
+  isAdmin: boolean;
   onSaved: (b: BusinessRow) => void;
   notify: (m: string) => void;
 }) {
   const current = business.delivery_time || "";
+  const locked = !!business.delivery_time_locked;
+  const canEdit = isAdmin || !locked;
   const parsed = parseDeliveryTime(current);
   const [open, setOpen] = useState(false);
   const [min, setMin] = useState(String(parsed?.[0] ?? 25));
   const [max, setMax] = useState(String(parsed?.[1] ?? 35));
-  const [saving, setSaving] = useState<string | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -181,67 +191,102 @@ function DeliveryTimeCard({
     }
   }, [business.delivery_time]);
 
-  async function save(text: string) {
-    if (saving) return;
-    if (text === current) {
-      setOpen(false);
-      return;
-    }
-    setSaving(text);
+  async function patch(body: Record<string, unknown>, okMsg: string) {
+    setSaving(true);
     setError(null);
     try {
       const rows = await db<BusinessRow[]>(`businesses?id=eq.${encodeURIComponent(business.id)}`, {
         method: "PATCH",
-        body: { delivery_time: text },
+        body,
         returnRows: true,
       });
       if (!rows[0]) throw new Error("No tienes permiso para cambiar este local.");
       onSaved({ ...business, ...rows[0], dishes: business.dishes, promotions: business.promotions });
       setOpen(false);
-      notify(`⏱️ Tiempo de entrega: ${text}. Los clientes ya lo ven.`);
+      setPending(null);
+      notify(okMsg);
     } catch (err) {
       setError(friendlyError(err));
     } finally {
-      setSaving(null);
+      setSaving(false);
     }
   }
 
-  function saveCustom(e: FormEvent) {
+  /** El admin guarda directo; el local primero confirma porque es una sola vez. */
+  function choose(text: string) {
+    if (saving) return;
+    setError(null);
+    if (isAdmin) {
+      if (text === current) return setOpen(false);
+      patch({ delivery_time: text }, `⏱️ Tiempo de entrega: ${text}.`);
+    } else {
+      setPending(text);
+    }
+  }
+
+  function chooseCustom(e: FormEvent) {
     e.preventDefault();
     const a = Number(min);
     const b = Number(max);
     if (!Number.isFinite(a) || !Number.isFinite(b) || a < 5 || b < 5) return setError("Escribe minutos válidos (5 o más).");
     if (a > 180 || b > 180) return setError("Máximo 180 minutos.");
     if (a > b) return setError("El primer número debe ser menor o igual al segundo.");
-    save(formatDeliveryTime(Math.round(a), Math.round(b)));
+    choose(formatDeliveryTime(Math.round(a), Math.round(b)));
   }
 
   return (
     <div className="mb-3 rounded-2xl bg-white p-3 shadow-card">
       <div className="flex items-center gap-3">
         <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-sand text-xl">
-          ⏱️
+          {locked ? "🔒" : "⏱️"}
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold text-brand-ink/60">Tiempo de entrega que ven los clientes</p>
           <p className="font-display text-lg font-extrabold text-brand-ink">{current || "Sin definir"}</p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setError(null);
-            setOpen((v) => !v);
-          }}
-          aria-expanded={open}
-          className="h-10 shrink-0 rounded-full bg-brand-sand px-4 text-sm font-bold text-brand-cocoa active:scale-95"
-        >
-          {open ? "Cerrar" : "Cambiar"}
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setPending(null);
+              setOpen((v) => !v);
+            }}
+            aria-expanded={open}
+            className="h-10 shrink-0 rounded-full bg-brand-sand px-4 text-sm font-bold text-brand-cocoa active:scale-95"
+          >
+            {open ? "Cerrar" : isAdmin ? "Cambiar" : "Elegir"}
+          </button>
+        )}
       </div>
 
-      {open && (
+      {locked && !isAdmin && (
+        <p className="mt-2 text-xs text-brand-ink/60">Ya quedó fijado. Si necesitas cambiarlo, escríbele a Al Toque.</p>
+      )}
+      {!locked && !isAdmin && !open && (
+        <p className="mt-2 text-xs text-brand-ink/60">Puedes elegirlo una sola vez. Después queda fijo.</p>
+      )}
+      {isAdmin && locked && !open && (
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <p className="text-xs text-brand-ink/60">🔒 El local ya lo fijó.</p>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => patch({ delivery_time_locked: false }, "🔓 El local puede elegir su tiempo otra vez.")}
+            className="h-9 rounded-full bg-brand-sand px-3 text-xs font-bold text-brand-cocoa active:scale-95"
+          >
+            🔓 Dejar que lo elija otra vez
+          </button>
+        </div>
+      )}
+
+      {open && canEdit && !pending && (
         <div className="mt-3 space-y-3 border-t border-black/5 pt-3">
-          <p className="text-sm text-brand-ink/70">Toca uno. Si tienes muchos pedidos, sube el tiempo para que el cliente sepa cuánto esperar.</p>
+          <p className="text-sm text-brand-ink/70">
+            {isAdmin
+              ? "Como administrador puedes cambiarlo cuando quieras."
+              : "Elige con cuidado: solo puedes fijarlo una vez."}
+          </p>
           <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Tiempo de entrega">
             {DELIVERY_PRESETS.map(([a, b]) => {
               const text = formatDeliveryTime(a, b);
@@ -252,18 +297,18 @@ function DeliveryTimeCard({
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  disabled={!!saving}
-                  onClick={() => save(text)}
+                  disabled={saving}
+                  onClick={() => choose(text)}
                   className={`flex h-11 items-center justify-center rounded-xl text-sm font-bold transition active:scale-95 ${
                     active ? "bg-brand-cocoa text-white" : "bg-brand-sand text-brand-ink"
                   }`}
                 >
-                  {saving === text ? <Spinner /> : text}
+                  {text}
                 </button>
               );
             })}
           </div>
-          <form onSubmit={saveCustom} className="flex items-end gap-2" noValidate>
+          <form onSubmit={chooseCustom} className="flex items-end gap-2" noValidate>
             <label className="flex-1">
               <span className="mb-1 block text-xs font-semibold text-brand-ink/60">Desde (min)</span>
               <TextInput type="number" inputMode="numeric" min={5} max={180} value={min} onChange={(e) => setMin(e.target.value)} />
@@ -274,13 +319,45 @@ function DeliveryTimeCard({
             </label>
             <button
               type="submit"
-              disabled={!!saving}
+              disabled={saving}
               className="h-12 shrink-0 rounded-xl bg-brand-cocoa px-4 text-sm font-bold text-white active:scale-95"
             >
-              Guardar
+              {saving ? <Spinner /> : "Guardar"}
             </button>
           </form>
-          {error && <Notice tone="error">{error}</Notice>}
+        </div>
+      )}
+
+      {pending && !isAdmin && (
+        <div className="mt-3 space-y-3 rounded-xl bg-brand-sand p-3">
+          <p className="text-sm font-bold text-brand-ink">
+            ¿Fijar tu tiempo de entrega en {pending}?
+          </p>
+          <p className="text-sm text-brand-ink/70">Después ya no podrás cambiarlo tú. Solo Al Toque podrá modificarlo.</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => setPending(null)}
+              className="h-11 rounded-xl bg-white text-sm font-bold text-brand-ink active:scale-95"
+            >
+              Volver
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => patch({ delivery_time: pending }, `🔒 Tiempo de entrega fijado: ${pending}.`)}
+              className="flex h-11 items-center justify-center rounded-xl bg-brand-cocoa text-sm font-bold text-white active:scale-95"
+            >
+              {saving ? <Spinner /> : "Sí, fijarlo"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <div className="mt-3">
+          <Notice tone="error">{error}</Notice>
         </div>
       )}
     </div>
