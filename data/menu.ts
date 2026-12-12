@@ -14,11 +14,67 @@
 
 /* ------------------------------- TIPOS ------------------------------ */
 
+/** Grandes grupos de negocio que se ven en el inicio. */
+export type BusinessGroup = "comida" | "tiendas" | "emprendimientos" | "servicios";
+
+export interface BusinessGroupInfo {
+  id: BusinessGroup;
+  label: string;
+  sub: string;
+  emoji: string;
+  bg: string; // color de la tarjeta grande (clase de Tailwind)
+  tile: string; // color suave para íconos (clase de Tailwind)
+}
+
+export const BUSINESS_GROUPS: BusinessGroupInfo[] = [
+  { id: "comida", label: "Comida", sub: "Restaurantes, café y más", emoji: "🍔", bg: "bg-[#FF8A1F]", tile: "bg-[#FFE7CF]" },
+  { id: "tiendas", label: "Tiendas", sub: "Súper, licores, ferretería", emoji: "🛒", bg: "bg-[#1FA45B]", tile: "bg-[#D3F2DF]" },
+  { id: "emprendimientos", label: "Emprendimientos", sub: "Ropa, belleza, regalos", emoji: "🛍️", bg: "bg-[#7B3FE4]", tile: "bg-[#E7DCFB]" },
+  { id: "servicios", label: "Servicios", sub: "Te lo resuelven en casa", emoji: "🧰", bg: "bg-[#2F7BEB]", tile: "bg-[#D9E8FD]" },
+];
+
+export function groupInfo(id: string | null | undefined): BusinessGroupInfo {
+  return BUSINESS_GROUPS.find((g) => g.id === id) ?? BUSINESS_GROUPS[0];
+}
+
 /** Tipos de negocio que se pueden registrar en Al Toque. */
-export type BusinessKind = "restaurante" | "supermercado" | "licoreria" | "ferreteria";
+export type BusinessKind =
+  | "restaurante"
+  | "burger"
+  | "cafeteria"
+  | "cevicheria"
+  | "pizzeria"
+  | "pasteleria"
+  | "supermercado"
+  | "tienda"
+  | "licoreria"
+  | "ferreteria"
+  | "farmacia"
+  | "ropa"
+  | "belleza"
+  | "mascotas"
+  | "floristeria"
+  | "tecnologia"
+  | "servicios";
+
+/**
+ * Campo propio de cada tipo de negocio al publicar un producto:
+ * - "priced": opciones con su propio precio (tamaños, porciones). El cliente elige una.
+ * - "options": opciones sin cambio de precio (tallas, colores, sabores). El cliente elige una.
+ * - "text": un dato que se muestra en el producto (contenido, marca, garantía).
+ */
+export interface ProductField {
+  key: string;
+  label: string;
+  type: "priced" | "options" | "text";
+  hint: string;
+  suggestions: string[];
+}
 
 export interface BusinessKindInfo {
   id: BusinessKind;
+  group: BusinessGroup;
+  emoji: string;
   label: string; // singular: "Supermercado"
   plural: string; // para los filtros: "Supermercados"
   item: string; // cómo se llama lo que vende: "plato" / "producto"
@@ -30,80 +86,219 @@ export interface BusinessKindInfo {
   itemDetail: string; // ejemplo de descripción de producto
   /** Categorías sugeridas para organizar lo que vende. */
   categories: string[];
+  /** Campos propios que llena el negocio al publicar cada producto. */
+  fields: ProductField[];
   /** Aviso que ven los clientes en la página del local (opcional). */
   notice?: string;
 }
 
+const F = {
+  priced: (key: string, label: string, hint: string, suggestions: string[]): ProductField => ({ key, label, type: "priced", hint, suggestions }),
+  options: (key: string, label: string, hint: string, suggestions: string[]): ProductField => ({ key, label, type: "options", hint, suggestions }),
+  text: (key: string, label: string, hint: string, suggestions: string[] = []): ProductField => ({ key, label, type: "text", hint, suggestions }),
+};
+
+const FOOD = { item: "plato", items: "platos", menuTitle: "Menú y precios" };
+const PRODUCT = { item: "producto", items: "productos", menuTitle: "Productos y precios" };
+
 export const BUSINESS_KINDS: BusinessKindInfo[] = [
+  /* ------------------------------- Comida ------------------------------- */
   {
-    id: "restaurante",
-    label: "Restaurante",
-    plural: "Restaurantes",
-    item: "plato",
-    items: "platos",
-    menuTitle: "Menú y precios",
-    example: "Pizzería Roma",
-    about: "Hamburguesas a la parrilla, papas y combos.",
-    itemExample: "Hamburguesa doble",
-    itemDetail: "Doble carne, queso cheddar y tocino.",
-    categories: ["Hamburguesas", "Pollo", "Comida Típica", "Pizzas", "Mariscos", "Postres", "Bebidas"],
-  },
-  {
-    id: "supermercado",
-    label: "Supermercado",
-    plural: "Supermercados",
-    item: "producto",
-    items: "productos",
-    menuTitle: "Productos y precios",
-    example: "Comisariato El Ahorro",
-    about: "Víveres, lácteos, frutas y productos de limpieza.",
-    itemExample: "Arroz 2 kg",
-    itemDetail: "Funda de 2 kg, grano largo.",
-    categories: [
-      "Abarrotes",
-      "Lácteos y huevos",
-      "Carnes y embutidos",
-      "Frutas y verduras",
-      "Panadería",
-      "Bebidas",
-      "Snacks y dulces",
-      "Limpieza",
-      "Cuidado personal",
-      "Bebés y mascotas",
+    id: "restaurante", group: "comida", emoji: "🍽️", label: "Restaurante", plural: "Restaurantes", ...FOOD,
+    example: "La Sazón de Casa", about: "Almuerzos, comida típica y platos a la carta.",
+    itemExample: "Seco de pollo", itemDetail: "Con arroz, maduro y ensalada.",
+    categories: ["Almuerzos", "A la carta", "Comida Típica", "Pollo", "Mariscos", "Postres", "Bebidas"],
+    fields: [
+      F.priced("porcion", "Porciones", "Si vendes el plato en varios tamaños, pon cada uno con su precio.", ["Personal", "Mediano", "Familiar"]),
+      F.text("acompanante", "Acompañado de", "Lo que trae el plato.", ["Arroz y ensalada", "Papas fritas"]),
     ],
   },
   {
-    id: "licoreria",
-    label: "Licorería",
-    plural: "Licorerías",
-    item: "producto",
-    items: "productos",
-    menuTitle: "Productos y precios",
-    example: "Licorería La Esquina",
-    about: "Cervezas heladas, licores, hielo y snacks.",
-    itemExample: "Cerveza 6 pack",
-    itemDetail: "6 botellas de 330 ml, bien heladas.",
+    id: "burger", group: "comida", emoji: "🍔", label: "Burger", plural: "Burger", ...FOOD,
+    example: "Don Buguer", about: "Hamburguesas, salchipapas y combos.",
+    itemExample: "Hamburguesa doble", itemDetail: "Doble carne, queso cheddar y tocino.",
+    categories: ["Hamburguesas", "Combos", "Salchipapas", "Hot dogs", "Alitas", "Bebidas"],
+    fields: [
+      F.priced("presentacion", "Sola o en combo", "Pon el precio de la hamburguesa sola y del combo.", ["Sola", "Combo con papas y cola"]),
+      F.options("termino", "Término de la carne", "Si el cliente puede elegir el término.", ["Medio", "Tres cuartos", "Bien cocida"]),
+    ],
+  },
+  {
+    id: "cafeteria", group: "comida", emoji: "☕", label: "Cafetería", plural: "Cafeterías", ...FOOD,
+    example: "Café del Parque", about: "Café de altura, bebidas frías y bocaditos.",
+    itemExample: "Capuchino", itemDetail: "Espresso con leche vaporizada y espuma.",
+    categories: ["Cafés", "Bebidas frías", "Tés", "Bocaditos", "Desayunos", "Postres"],
+    fields: [
+      F.priced("tamano", "Tamaño", "Cada tamaño con su precio.", ["Pequeño", "Mediano", "Grande"]),
+      F.options("leche", "Tipo de leche", "Opciones que el cliente puede elegir.", ["Entera", "Deslactosada", "Almendras"]),
+    ],
+  },
+  {
+    id: "cevicheria", group: "comida", emoji: "🦐", label: "Cevichería", plural: "Cevicherías", ...FOOD,
+    example: "Cevichería El Puerto", about: "Ceviches, encebollados y mariscos frescos.",
+    itemExample: "Ceviche de camarón", itemDetail: "Con chifles, canguil y limón.",
+    categories: ["Ceviches", "Encebollados", "Arroces", "Mixtos", "Bebidas"],
+    fields: [
+      F.priced("porcion", "Porción", "Cada porción con su precio.", ["Personal", "Mediano", "Familiar"]),
+      F.options("aji", "Ají", "Cómo lo quiere el cliente.", ["Sin ají", "Ají aparte", "Picante"]),
+    ],
+  },
+  {
+    id: "pizzeria", group: "comida", emoji: "🍕", label: "Pizzería", plural: "Pizzerías", ...FOOD,
+    example: "Pizzería Roma", about: "Pizzas artesanales, lasañas y bebidas.",
+    itemExample: "Pizza hawaiana", itemDetail: "Jamón, piña y mozzarella.",
+    categories: ["Pizzas", "Lasañas", "Entradas", "Combos", "Bebidas"],
+    fields: [
+      F.priced("tamano", "Tamaño", "Cada tamaño con su precio.", ["Personal", "Mediana", "Familiar"]),
+      F.options("masa", "Masa", "Si ofreces varias masas.", ["Delgada", "Gruesa"]),
+    ],
+  },
+  {
+    id: "pasteleria", group: "comida", emoji: "🍰", label: "Pastelería", plural: "Pastelerías y postres", ...FOOD,
+    item: "postre", items: "postres", menuTitle: "Postres y precios",
+    example: "Dulce Tentación", about: "Tortas, postres y bocaditos para toda ocasión.",
+    itemExample: "Torta de chocolate", itemDetail: "Bizcocho húmedo con ganache.",
+    categories: ["Tortas", "Porciones", "Postres", "Bocaditos", "Bebidas"],
+    fields: [
+      F.priced("tamano", "Tamaño", "Porción o torta completa, cada una con su precio.", ["Porción", "Torta 8 porciones", "Torta 16 porciones"]),
+      F.text("anticipacion", "Pedir con anticipación", "Si necesitas tiempo para prepararlo.", ["24 horas", "2 días"]),
+    ],
+  },
+  /* ------------------------------- Tiendas ------------------------------ */
+  {
+    id: "supermercado", group: "tiendas", emoji: "🛒", label: "Supermercado", plural: "Supermercados", ...PRODUCT,
+    example: "Comisariato El Ahorro", about: "Víveres, lácteos, frutas y productos de limpieza.",
+    itemExample: "Arroz", itemDetail: "Grano largo, de primera.",
+    categories: ["Abarrotes", "Lácteos y huevos", "Carnes y embutidos", "Frutas y verduras", "Panadería", "Bebidas", "Snacks y dulces", "Limpieza", "Cuidado personal", "Bebés y mascotas"],
+    fields: [
+      F.text("contenido", "Peso o unidad", "Cuánto trae: así el cliente sabe qué compra.", ["1 kg", "Funda 2 kg", "Litro", "Unidad"]),
+      F.text("marca", "Marca", "Opcional."),
+    ],
+  },
+  {
+    id: "tienda", group: "tiendas", emoji: "🏪", label: "Tienda de barrio", plural: "Tiendas de barrio", ...PRODUCT,
+    example: "Tienda Doña Rosa", about: "Lo de siempre: pan, leche, gaseosas y más.",
+    itemExample: "Pan de leche", itemDetail: "Recién hecho.",
+    categories: ["Abarrotes", "Pan", "Lácteos", "Bebidas", "Snacks", "Limpieza"],
+    fields: [
+      F.text("contenido", "Peso o unidad", "Cuánto trae.", ["Unidad", "Funda", "Litro", "1 kg"]),
+      F.text("marca", "Marca", "Opcional."),
+    ],
+  },
+  {
+    id: "licoreria", group: "tiendas", emoji: "🍾", label: "Licorería", plural: "Licorerías", ...PRODUCT,
+    example: "Licorería La Esquina", about: "Cervezas heladas, licores, hielo y snacks.",
+    itemExample: "Cerveza 6 pack", itemDetail: "Bien heladas.",
     categories: ["Cervezas", "Whisky", "Ron", "Vodka", "Aguardiente", "Vinos", "Gaseosas y aguas", "Hielo y snacks"],
+    fields: [F.text("contenido", "Contenido", "Tamaño de la botella o paquete.", ["750 ml", "1 litro", "6 x 330 ml"]), F.text("marca", "Marca", "Opcional.")],
     notice: "Venta solo a mayores de 18 años. El motorizado pedirá tu cédula al entregar.",
   },
   {
-    id: "ferreteria",
-    label: "Ferretería",
-    plural: "Ferreterías",
-    item: "producto",
-    items: "productos",
-    menuTitle: "Productos y precios",
-    example: "Ferretería El Constructor",
-    about: "Herramientas, electricidad, plomería y pintura.",
-    itemExample: "Martillo 16 oz",
-    itemDetail: "Mango de fibra de vidrio.",
+    id: "ferreteria", group: "tiendas", emoji: "🔨", label: "Ferretería", plural: "Ferreterías", ...PRODUCT,
+    example: "Ferretería El Constructor", about: "Herramientas, electricidad, plomería y pintura.",
+    itemExample: "Martillo 16 oz", itemDetail: "Mango de fibra de vidrio.",
     categories: ["Herramientas", "Electricidad", "Plomería", "Pintura", "Construcción", "Tornillería", "Jardín", "Hogar"],
+    fields: [F.text("medida", "Medida o unidad", "Cómo se vende.", ["Unidad", "Por metro", "Galón", "Caja"]), F.text("marca", "Marca", "Opcional.")],
+  },
+  {
+    id: "farmacia", group: "tiendas", emoji: "💊", label: "Farmacia", plural: "Farmacias", ...PRODUCT,
+    example: "Farmacia San José", about: "Medicinas, vitaminas y cuidado personal.",
+    itemExample: "Paracetamol 500 mg", itemDetail: "Para dolor y fiebre.",
+    categories: ["Medicinas", "Vitaminas", "Cuidado personal", "Bebés", "Primeros auxilios"],
+    fields: [F.text("presentacion", "Presentación", "Qué trae la caja o frasco.", ["Caja x 10 tabletas", "Frasco 120 ml"]), F.text("laboratorio", "Laboratorio o marca", "Opcional.")],
+    notice: "Los medicamentos que requieren receta se entregan solo al presentarla.",
+  },
+  /* ---------------------------- Emprendimientos -------------------------- */
+  {
+    id: "ropa", group: "emprendimientos", emoji: "👕", label: "Ropa y accesorios", plural: "Ropa y accesorios", ...PRODUCT,
+    item: "prenda", items: "prendas", menuTitle: "Catálogo y precios",
+    example: "Moda Cariamanga", about: "Ropa, calzado y accesorios con estilo.",
+    itemExample: "Camiseta básica", itemDetail: "Algodón, corte regular.",
+    categories: ["Damas", "Caballeros", "Niños", "Calzado", "Accesorios"],
+    fields: [
+      F.options("talla", "Tallas disponibles", "El cliente elige su talla.", ["S", "M", "L", "XL"]),
+      F.options("color", "Colores disponibles", "El cliente elige el color.", ["Negro", "Blanco", "Azul"]),
+    ],
+  },
+  {
+    id: "belleza", group: "emprendimientos", emoji: "💄", label: "Belleza y cuidado", plural: "Belleza y cuidado", ...PRODUCT,
+    example: "Bella Natural", about: "Maquillaje, cuidado de la piel y perfumes.",
+    itemExample: "Labial mate", itemDetail: "Larga duración.",
+    categories: ["Maquillaje", "Cuidado de la piel", "Cabello", "Perfumes", "Uñas"],
+    fields: [F.options("tono", "Tonos o aromas", "El cliente elige uno.", ["Rojo", "Nude", "Rosa"]), F.text("contenido", "Contenido", "Opcional.", ["30 ml", "100 g"])],
+  },
+  {
+    id: "mascotas", group: "emprendimientos", emoji: "🐾", label: "Mascotas", plural: "Mascotas", ...PRODUCT,
+    example: "Huellitas", about: "Alimento, juguetes y accesorios para tu mascota.",
+    itemExample: "Croquetas para perro", itemDetail: "Adulto, raza mediana.",
+    categories: ["Alimento", "Juguetes", "Higiene", "Accesorios"],
+    fields: [F.priced("presentacion", "Presentaciones", "Cada tamaño con su precio.", ["1 kg", "4 kg", "15 kg"]), F.text("para", "Para", "Qué mascota.", ["Perro", "Gato"])],
+  },
+  {
+    id: "floristeria", group: "emprendimientos", emoji: "💐", label: "Floristería y regalos", plural: "Floristerías y regalos", ...PRODUCT,
+    item: "arreglo", items: "arreglos", menuTitle: "Arreglos y precios",
+    example: "Detalles con Amor", about: "Arreglos florales, globos y desayunos sorpresa.",
+    itemExample: "Ramo de 12 rosas", itemDetail: "Rosas rojas con follaje y lazo.",
+    categories: ["Flores", "Desayunos sorpresa", "Globos", "Peluches", "Cajas regalo"],
+    fields: [F.priced("tamano", "Tamaño", "Cada tamaño con su precio.", ["Pequeño", "Mediano", "Grande"]), F.text("anticipacion", "Pedir con anticipación", "Si lo preparas por encargo.", ["Mismo día", "24 horas"])],
+  },
+  {
+    id: "tecnologia", group: "emprendimientos", emoji: "📱", label: "Tecnología", plural: "Tecnología", ...PRODUCT,
+    example: "TecnoCell", about: "Celulares, accesorios y reparaciones.",
+    itemExample: "Audífonos inalámbricos", itemDetail: "Bluetooth 5.3, estuche de carga.",
+    categories: ["Celulares", "Accesorios", "Audio", "Computación", "Cargadores"],
+    fields: [F.options("color", "Colores", "El cliente elige uno.", ["Negro", "Blanco"]), F.text("garantia", "Garantía", "Opcional.", ["3 meses", "6 meses", "1 año"]), F.text("marca", "Marca", "Opcional.")],
+  },
+  /* ------------------------------ Servicios ----------------------------- */
+  {
+    id: "servicios", group: "servicios", emoji: "🧰", label: "Servicios", plural: "Servicios",
+    item: "servicio", items: "servicios", menuTitle: "Servicios y precios",
+    example: "Gasfitería Rápida", about: "Gasfitería, electricidad y arreglos en casa.",
+    itemExample: "Destapado de cañería", itemDetail: "Incluye revisión y mano de obra.",
+    categories: ["Gasfitería", "Electricidad", "Lavandería", "Mandados", "Limpieza", "Reparaciones"],
+    fields: [F.text("duracion", "Duración aproximada", "Cuánto tarda el trabajo.", ["1 hora", "2 a 3 horas"]), F.text("modalidad", "Modalidad", "Dónde se hace.", ["A domicilio", "En el local"])],
+    notice: "El precio es referencial: el negocio te confirmará el valor final antes de empezar.",
   },
 ];
 
 /** Datos del tipo de negocio (si no se conoce, se trata como restaurante). */
 export function kindInfo(kind: string | null | undefined): BusinessKindInfo {
   return BUSINESS_KINDS.find((k) => k.id === kind) ?? BUSINESS_KINDS[0];
+}
+
+/** Tipos de negocio de un grupo. */
+export function kindsOf(group: BusinessGroup): BusinessKindInfo[] {
+  return BUSINESS_KINDS.filter((k) => k.group === group);
+}
+
+/** Datos propios de un producto según su tipo de negocio (tallas, tamaños, contenido…). */
+export interface PricedOption {
+  name: string;
+  price: number;
+}
+export type DishExtra = Record<string, string | string[] | PricedOption[]>;
+
+/** Lee los datos propios de un producto, ya limpios, según los campos del tipo de negocio. */
+export function readExtra(kind: BusinessKindInfo, extra: unknown) {
+  const raw = (extra && typeof extra === "object" ? extra : {}) as Record<string, unknown>;
+  const priced: { field: ProductField; options: PricedOption[] }[] = [];
+  const options: { field: ProductField; options: string[] }[] = [];
+  const texts: { field: ProductField; value: string }[] = [];
+  for (const field of kind.fields) {
+    const v = raw[field.key];
+    if (field.type === "priced" && Array.isArray(v)) {
+      const list = v
+        .map((o) => ({ name: String((o as PricedOption)?.name ?? "").trim(), price: Number((o as PricedOption)?.price) }))
+        .filter((o) => o.name && Number.isFinite(o.price) && o.price >= 0);
+      if (list.length) priced.push({ field, options: list });
+    } else if (field.type === "options" && Array.isArray(v)) {
+      const list = v.map((o) => String(o).trim()).filter(Boolean);
+      if (list.length) options.push({ field, options: list });
+    } else if (field.type === "text" && typeof v === "string" && v.trim()) {
+      texts.push({ field, value: v.trim() });
+    }
+  }
+  return { priced, options, texts, needsChoice: priced.length > 0 || options.length > 0 };
 }
 
 /** Categoría de un producto o plato (texto libre, ej. "Hamburguesas", "Cervezas"). */
@@ -126,6 +321,7 @@ export interface Dish {
   price: number; // en dólares
   category: Category;
   image: string; // ruta en /public o "" para el recuadro de reemplazo
+  extra?: DishExtra; // tallas, tamaños, contenido… según el tipo de negocio
 }
 
 /** "auto" = según el horario · "abierto" / "cerrado" = lo puso el negocio a mano */
