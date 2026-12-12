@@ -4,8 +4,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth, type Role } from "@/context/AuthContext";
 import { friendlyError } from "@/lib/supabase";
-import { BUSINESS_KINDS, kindInfo, type BusinessKind } from "@/data/menu";
-import KindIcon from "@/components/KindIcon";
+import { BUSINESS_GROUPS, kindInfo, kindsOf, type BusinessKind } from "@/data/menu";
 import { Card, Field, Notice, PageTop, PrimaryButton, TextInput } from "@/components/ui";
 
 type Mode = "entrar" | "registro";
@@ -147,25 +146,35 @@ export default function AuthScreen() {
           )}
           {mode === "registro" && role === "negocio" && (
             <fieldset>
-              <legend className="mb-2 text-sm font-semibold text-brand-ink">¿Qué tipo de negocio tienes?</legend>
-              <div className="grid grid-cols-2 gap-2">
-                {BUSINESS_KINDS.map((k) => {
-                  const active = businessKind === k.id;
-                  return (
-                    <button
-                      key={k.id}
-                      type="button"
-                      onClick={() => setBusinessKind(k.id)}
-                      aria-pressed={active}
-                      className={`flex h-12 items-center gap-2 rounded-2xl border-2 px-3 text-sm font-bold transition ${
-                        active ? "border-brand-cocoa bg-brand-sand text-brand-cocoa" : "border-brand-sand bg-white text-brand-ink"
-                      }`}
-                    >
-                      <KindIcon kind={k.id} size={18} />
-                      {k.label}
-                    </button>
-                  );
-                })}
+              <legend className="mb-1 text-sm font-semibold text-brand-ink">¿A qué categoría pertenece tu negocio o emprendimiento?</legend>
+              <p className="mb-3 text-xs text-brand-ink/60">Así te mostramos un panel con los datos que necesitas para publicar tus productos.</p>
+              <div className="space-y-4">
+                {BUSINESS_GROUPS.map((g) => (
+                  <div key={g.id}>
+                    <p className="mb-2 text-xs font-extrabold uppercase tracking-wide text-brand-ink/60">
+                      {g.emoji} {g.label}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {kindsOf(g.id).map((k) => {
+                        const active = businessKind === k.id;
+                        return (
+                          <button
+                            key={k.id}
+                            type="button"
+                            onClick={() => setBusinessKind(k.id)}
+                            aria-pressed={active}
+                            className={`flex min-h-12 items-center gap-2 rounded-2xl border-2 px-3 py-2 text-left text-sm font-bold leading-tight transition ${
+                              active ? "border-brand-cocoa bg-brand-sand text-brand-cocoa" : "border-brand-sand bg-white text-brand-ink"
+                            }`}
+                          >
+                            <span aria-hidden="true" className="text-lg">{k.emoji}</span>
+                            {k.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
             </fieldset>
           )}
