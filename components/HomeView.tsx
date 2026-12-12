@@ -169,7 +169,7 @@ export default function HomeView() {
               type="button"
               onClick={() => pick(null)}
               aria-label="Volver al inicio"
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-card active:scale-95"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#1D1D1F] shadow-card active:scale-95"
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
