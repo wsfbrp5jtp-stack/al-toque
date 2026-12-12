@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { BUSINESS_KINDS, kindInfo, type BusinessKindInfo } from "@/data/menu";
+import { BUSINESS_GROUPS, kindInfo, kindsOf, readExtra, type BusinessKindInfo, type DishExtra, type PricedOption, type ProductField } from "@/data/menu";
 import { useAuth } from "@/context/AuthContext";
 import { useBusiness, type BusinessRow, type DishRow, type PromotionRow } from "@/lib/data";
 import { db, friendlyError, uploadImage } from "@/lib/supabase";
@@ -449,19 +449,48 @@ function DishForm({
   const [category, setCategory] = useState(known ? initialCategory : OTHER);
   const [customCategory, setCustomCategory] = useState(known ? "" : initialCategory);
   const [image, setImage] = useState(dish?.image ?? "");
+  const [extra, setExtra] = useState<DishExtra>(() => {
+    const ex = readExtra(kind, dish?.extra);
+    const out: DishExtra = {};
+    for (const p of ex.priced) out[p.field.key] = p.options;
+    for (const o of ex.options) out[o.field.key] = o.options;
+    for (const t of ex.texts) out[t.field.key] = t.value;
+    return out;
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const value = Number(price.replace(",", "."));
+    // Limpia los campos propios y valida las opciones con precio
+    const clean: DishExtra = {};
+    for (const f of kind.fields) {
+      const v = extra[f.key];
+      if (f.type === "priced" && Array.isArray(v)) {
+        const rows = (v as PricedOption[]).filter((o) => String(o.name ?? "").trim() || String(o.price ?? "").trim());
+        for (const o of rows) {
+          const pr = Number(String(o.price).replace(",", "."));
+          if (!String(o.name ?? "").trim()) return setError(`Escribe el nombre de cada opción de «${f.label}».`);
+          if (String(o.price).trim() === "" || Number.isNaN(pr) || pr < 0) return setError(`Escribe el precio de «${o.name}».`);
+        }
+        if (rows.length) clean[f.key] = rows.map((o) => ({ name: String(o.name).trim(), price: Number(String(o.price).replace(",", ".")) }));
+      } else if (f.type === "options" && Array.isArray(v)) {
+        const list = (v as string[]).map((x) => x.trim()).filter(Boolean);
+        if (list.length) clean[f.key] = list;
+      } else if (f.type === "text" && typeof v === "string" && v.trim()) {
+        clean[f.key] = v.trim().slice(0, 60);
+      }
+    }
+    const pricedLists = Object.entries(clean).filter(([k]) => kind.fields.find((f) => f.key === k)?.type === "priced");
+    const minPriced = pricedLists.length ? Math.min(...pricedLists.flatMap(([, v]) => (v as PricedOption[]).map((o) => o.price))) : null;
+    const value = minPriced ?? Number(price.replace(",", "."));
     if (name.trim().length < 2) return setError(`Escribe el nombre del ${kind.item}.`);
-    if (!price || Number.isNaN(value) || value < 0) return setError("Escribe un precio válido.");
+    if (minPriced === null && (!price || Number.isNaN(value) || value < 0)) return setError("Escribe un precio válido.");
     const finalCategory = category === OTHER ? customCategory.trim() : category;
     if (finalCategory.length < 2) return setError("Escribe el nombre de la categoría.");
     setBusy(true);
     setError(null);
-    const body = { name: name.trim(), description: description.trim(), price: value, category: finalCategory, image };
+    const body = { name: name.trim(), description: description.trim(), price: value, category: finalCategory, image, extra: clean };
     try {
       if (dish) await db(`dishes?id=eq.${dish.id}`, { method: "PATCH", body });
       else await db("dishes", { method: "POST", body: { ...body, business_id: businessId, sort: nextSort } });
@@ -480,11 +509,11 @@ function DishForm({
         <Field label="Nombre">
           <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder={kind.itemExample} />
         </Field>
-        <Field label="Descripción" hint={kind.id === "restaurante" ? "Ingredientes o tamaño. Corto y claro." : "Marca, tamaño o presentación. Corto y claro."}>
+        <Field label="Descripción" hint={kind.group === "comida" ? "Ingredientes o tamaño. Corto y claro." : "Detalles importantes. Corto y claro."}>
           <TextArea value={description} onChange={(e) => setDescription(e.target.value)} placeholder={kind.itemDetail} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Precio ($)">
+          <Field label="Precio ($)" hint={kind.fields.some((f) => f.type === "priced") ? "Si pones opciones con precio, se usa la más barata." : undefined}>
             <TextInput value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="4.50" />
           </Field>
           <Field label="Categoría">
@@ -503,6 +532,14 @@ function DishForm({
             <TextInput value={customCategory} onChange={(e) => setCustomCategory(e.target.value)} placeholder="Ej: Promociones" />
           </Field>
         )}
+        {kind.fields.length > 0 && (
+          <div className="space-y-4 rounded-2xl border-2 border-dashed border-brand-sand p-3">
+            <p className="text-sm font-bold text-brand-ink">Detalles para {kind.plural.toLowerCase()}</p>
+            {kind.fields.map((f) => (
+              <ExtraFieldEditor key={f.key} field={f} value={extra[f.key]} onChange={(v) => setExtra((x) => ({ ...x, [f.key]: v }))} />
+            ))}
+          </div>
+        )}
         {error && <Notice tone="error">{error}</Notice>}
         <div className="flex gap-2">
           <SecondaryButton type="button" onClick={onCancel} className="flex-1">
@@ -514,6 +551,100 @@ function DishForm({
         </div>
       </form>
     </Card>
+  );
+}
+
+/** Editor de un campo propio del tipo de negocio (tamaños con precio, tallas, contenido…). */
+function ExtraFieldEditor({
+  field,
+  value,
+  onChange,
+}: {
+  field: ProductField;
+  value: DishExtra[string] | undefined;
+  onChange: (v: DishExtra[string]) => void;
+}) {
+  const [draft, setDraft] = useState("");
+  if (field.type === "text") {
+    return (
+      <Field label={field.label} hint={field.hint}>
+        <TextInput
+          value={typeof value === "string" ? value : ""}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={field.suggestions[0] ? `Ej: ${field.suggestions[0]}` : ""}
+        />
+      </Field>
+    );
+  }
+  if (field.type === "options") {
+    const list = Array.isArray(value) ? (value as string[]) : [];
+    const toggle = (o: string) => onChange(list.includes(o) ? list.filter((x) => x !== o) : [...list, o]);
+    const add = () => {
+      const v = draft.trim();
+      if (v && !list.includes(v)) onChange([...list, v]);
+      setDraft("");
+    };
+    const all = [...field.suggestions, ...list.filter((x) => !field.suggestions.includes(x))];
+    return (
+      <div>
+        <p className="text-sm font-semibold text-brand-ink">{field.label}</p>
+        <p className="mb-2 text-xs text-brand-ink/60">{field.hint} Toca para marcar las que tienes.</p>
+        <div className="flex flex-wrap gap-2">
+          {all.map((o) => {
+            const on = list.includes(o);
+            return (
+              <button
+                key={o}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggle(o)}
+                className={`min-h-10 rounded-full border-2 px-3 text-sm font-bold ${on ? "border-brand-cocoa bg-brand-cocoa text-white" : "border-brand-sand bg-white text-brand-ink"}`}
+              >
+                {on ? "✓ " : ""}
+                {o}
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-2 flex gap-2">
+          <TextInput value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Agregar otra…" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
+          <SecondaryButton type="button" onClick={add} className="shrink-0 px-4">
+            Agregar
+          </SecondaryButton>
+        </div>
+      </div>
+    );
+  }
+  // priced: opciones con su precio
+  const rows = Array.isArray(value) ? (value as unknown as { name: string; price: string | number }[]) : [];
+  const set = (i: number, k: "name" | "price", v: string) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)) as unknown as PricedOption[]);
+  const unused = field.suggestions.filter((sg) => !rows.some((r) => r.name === sg));
+  return (
+    <div>
+      <p className="text-sm font-semibold text-brand-ink">{field.label}</p>
+      <p className="mb-2 text-xs text-brand-ink/60">{field.hint}</p>
+      <div className="space-y-2">
+        {rows.map((r, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <TextInput value={r.name} onChange={(e) => set(i, "name", e.target.value)} placeholder="Nombre" aria-label="Nombre de la opción" />
+            <TextInput value={String(r.price ?? "")} onChange={(e) => set(i, "price", e.target.value)} inputMode="decimal" placeholder="$" aria-label={`Precio de ${r.name || "la opción"}`} className="w-24 shrink-0" />
+            <button type="button" aria-label={`Quitar ${r.name || "opción"}`} onClick={() => onChange(rows.filter((_, j) => j !== i) as unknown as PricedOption[])} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-red-700 shadow-card">
+              ✕
+            </button>
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {unused.map((sg) => (
+          <button key={sg} type="button" onClick={() => onChange([...rows, { name: sg, price: "" }] as unknown as PricedOption[])} className="min-h-10 rounded-full border-2 border-dashed border-brand-kraft px-3 text-sm font-bold text-brand-cocoa">
+            + {sg}
+          </button>
+        ))}
+        <button type="button" onClick={() => onChange([...rows, { name: "", price: "" }] as unknown as PricedOption[])} className="min-h-10 rounded-full border-2 border-dashed border-brand-kraft px-3 text-sm font-bold text-brand-cocoa">
+          + Otra opción
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -755,7 +886,12 @@ function LocalTab({
     try {
       const rows = await db<BusinessRow[]>(`businesses?id=eq.${business.id}`, {
         method: "PATCH",
-        body: { ...form, name: form.name.trim(), description: form.description.trim(), delivery_time: form.delivery_time.trim() },
+        body: {
+          ...form,
+          name: form.name.trim(),
+          description: form.description.trim(),
+          delivery_time: form.delivery_time.trim(),
+        },
         returnRows: true,
       });
       if (rows[0]) onSaved({ ...business, ...rows[0], dishes: business.dishes, promotions: business.promotions });
@@ -775,10 +911,14 @@ function LocalTab({
         <ImagePicker businessId={business.id} value={form.image} onChange={set("image")} label="Foto o logo del local" wide />
         <Field label="Tipo de negocio">
           <Select value={form.kind} onChange={(e) => set("kind")(e.target.value)}>
-            {BUSINESS_KINDS.map((k) => (
-              <option key={k.id} value={k.id}>
-                {k.label}
-              </option>
+            {BUSINESS_GROUPS.map((g) => (
+              <optgroup key={g.id} label={g.label}>
+                {kindsOf(g.id).map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.emoji} {k.label}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </Select>
         </Field>
