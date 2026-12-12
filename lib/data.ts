@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { RESTAURANTS, kindInfo, type BusinessKind, type OpenMode, type Restaurant } from "@/data/menu";
+import { RESTAURANTS, kindInfo, type BusinessKind, type DishExtra, type OpenMode, type Restaurant } from "@/data/menu";
 import { db, supabaseEnabled } from "@/lib/supabase";
 
 /* ------------------------- Filas de la base de datos -------------------- */
@@ -42,6 +42,8 @@ export interface DishRow {
   image: string;
   available: boolean;
   sort: number;
+  /** Tallas, tamaños, contenido… según el tipo de negocio. */
+  extra?: DishExtra | null;
 }
 
 export interface PromotionRow {
@@ -64,6 +66,7 @@ export function toRestaurant(b: BusinessRow): Restaurant {
       price: Number(d.price),
       category: d.category,
       image: d.image,
+      extra: d.extra ?? {},
     }));
   return {
     id: b.id,
