@@ -6,6 +6,7 @@ import {
   ADS_CONFIG,
   BUSINESS_GROUPS,
   DELIVERY_ZONES,
+  ERRAND_STORE,
   groupInfo,
   kindInfo,
   kindsOf,
@@ -16,6 +17,7 @@ import {
 import { useRestaurants } from "@/lib/data";
 import { money, normalize } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
+import { useCart } from "@/context/CartContext";
 import AdCard from "@/components/AdCard";
 import BannerCarousel from "@/components/BannerCarousel";
 import OpenBadge from "@/components/OpenBadge";
@@ -38,7 +40,9 @@ export default function HomeView() {
   const [group, setGroup] = useState<BusinessGroup | null>(null);
   const [kind, setKind] = useState<BusinessKind | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const { restaurants, loading } = useRestaurants();
+  const { restaurants: allStores, loading } = useRestaurants();
+  // El local interno de mandados no se muestra en las listas
+  const restaurants = useMemo(() => allStores.filter((r) => r.id !== ERRAND_STORE.id), [allStores]);
   const auth = useAuth();
   const rawName = (auth.profile?.full_name || "").trim().split(/\s+/)[0] ?? "";
   const firstName = rawName ? rawName.charAt(0).toUpperCase() + rawName.slice(1).toLowerCase() : "";
@@ -140,7 +144,7 @@ export default function HomeView() {
 
       {/* Categorías: 4 grupos, livianos y en una sola fila */}
       {home && (
-        <nav aria-label="Categorías" className="grid grid-cols-4 gap-2">
+        <nav aria-label="Categorías" className="grid grid-cols-3 gap-3">
           {BUSINESS_GROUPS.map((g) => (
             <button
               key={g.id}
@@ -175,7 +179,10 @@ export default function HomeView() {
               {groupInfo(group).emoji} {groupInfo(group).label}
             </h2>
           </div>
-          <KindRow group={group} active={kind} counts={counts} onPick={(k) => pick(group, k === kind ? null : k)} />
+          {kindsOf(group).length > 1 && (
+            <KindRow group={group} active={kind} counts={counts} onPick={(k) => pick(group, k === kind ? null : k)} />
+          )}
+          {group === "servicios" && <ErrandCard />}
         </section>
       )}
 
@@ -293,6 +300,68 @@ export default function HomeView() {
         )}
       </section>
     </main>
+  );
+}
+
+/** Mandados: el cliente escribe lo que quiere que le lleven y se agrega al pedido. */
+function ErrandCard() {
+  const cart = useCart();
+  const [what, setWhat] = useState("");
+  const [where, setWhere] = useState("");
+  const ok = what.trim().length >= 4;
+
+  function order() {
+    if (!ok) return;
+    const name = `Mandado: ${what.trim().slice(0, 160)}${where.trim() ? ` · Comprar en: ${where.trim().slice(0, 60)}` : ""}`;
+    const store = { id: ERRAND_STORE.id, name: ERRAND_STORE.name } as Restaurant;
+    cart.addItem(store, { id: `m${Date.now()}`, name, description: "", price: 0, category: "Mandados", image: "" });
+    setWhat("");
+    setWhere("");
+    cart.openCheckout();
+  }
+
+  return (
+    <div className="space-y-3 rounded-3xl bg-white p-4 shadow-card">
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#D9E8FD] text-2xl">
+          🛵
+        </span>
+        <div>
+          <p className="font-display text-lg font-extrabold leading-tight">¿Qué quieres que te llevemos?</p>
+          <p className="text-xs text-[#1D1D1F]/60">Lo compramos o lo recogemos por ti y te lo llevamos.</p>
+        </div>
+      </div>
+      <label className="block">
+        <span className="sr-only">Qué quieres que te llevemos</span>
+        <textarea
+          value={what}
+          onChange={(e) => setWhat(e.target.value)}
+          rows={3}
+          maxLength={160}
+          placeholder="Ej: 2 panes de la panadería del parque y una cola de 3 litros"
+          className="w-full resize-none rounded-2xl border border-black/10 bg-[#F6F6F8] p-3 text-base outline-none focus:ring-2 focus:ring-brand-cocoa/30"
+        />
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-xs font-semibold text-[#1D1D1F]/70">¿Dónde lo compramos o recogemos? (opcional)</span>
+        <input
+          value={where}
+          onChange={(e) => setWhere(e.target.value)}
+          maxLength={60}
+          placeholder="Ej: Farmacia del centro"
+          className="h-11 w-full rounded-2xl border border-black/10 bg-[#F6F6F8] px-3 text-base outline-none focus:ring-2 focus:ring-brand-cocoa/30"
+        />
+      </label>
+      <p className="text-xs text-[#1D1D1F]/60">El valor de lo que compremos se paga al motorizado al recibirlo, más el envío.</p>
+      <button
+        type="button"
+        onClick={order}
+        disabled={!ok}
+        className="flex h-12 w-full items-center justify-center rounded-2xl bg-brand-cocoa font-bold text-white active:scale-[0.99] disabled:opacity-50"
+      >
+        Pedir mandado
+      </button>
+    </div>
   );
 }
 
