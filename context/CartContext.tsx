@@ -42,10 +42,19 @@ interface CartContextValue {
   openCheckout: () => void;
   closeCheckout: () => void;
   getQuantity: (key: string) => number;
-  addItem: (restaurant: Restaurant, dish: Dish) => void;
+  addItem: (restaurant: Restaurant, dish: Dish, choice?: CartChoice) => void;
+  /** Cuántas unidades de un producto hay en el carrito, sumando todas sus opciones. */
+  countOfDish: (storeId: string, dishId: string) => number;
   setQuantity: (key: string, quantity: number) => void;
   removeItem: (key: string) => void;
   clearCart: () => void;
+}
+
+/** Opción elegida por el cliente (talla, tamaño…): cambia el nombre y, si aplica, el precio. */
+export interface CartChoice {
+  id: string; // ej. "Grande|Almendras"
+  label: string; // ej. "Grande · Almendras"
+  price: number;
 }
 
 /** Clave de un producto en el carrito. */
@@ -108,8 +117,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, [items, loaded]);
 
-  const addItem = useCallback((restaurant: Restaurant, dish: Dish) => {
-    const key = cartKey(restaurant.id, dish.id);
+  const addItem = useCallback((restaurant: Restaurant, dish: Dish, choice?: CartChoice) => {
+    const dishId = choice ? `${dish.id}|${choice.id}` : dish.id;
+    const key = cartKey(restaurant.id, dishId);
     setItems((prev) => {
       const existing = prev.find((i) => i.key === key);
       if (existing) return prev.map((i) => (i.key === key ? { ...i, quantity: i.quantity + 1 } : i));
@@ -119,9 +129,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
           key,
           storeId: restaurant.id,
           storeName: restaurant.name,
-          dishId: dish.id,
-          name: dish.name,
-          price: dish.price,
+          dishId,
+          name: choice ? `${dish.name} (${choice.label})` : dish.name,
+          price: choice ? choice.price : dish.price,
           quantity: 1,
         },
       ];
@@ -158,6 +168,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
       openCheckout: () => setCheckoutOpen(true),
       closeCheckout: () => setCheckoutOpen(false),
       getQuantity: (key) => items.find((i) => i.key === key)?.quantity ?? 0,
+      countOfDish: (storeId, dishId) =>
+        items
+          .filter((i) => i.storeId === storeId && (i.dishId === dishId || i.dishId.startsWith(`${dishId}|`)))
+          .reduce((s, i) => s + i.quantity, 0),
       addItem,
       setQuantity,
       removeItem,
