@@ -15,7 +15,7 @@
 /* ------------------------------- TIPOS ------------------------------ */
 
 /** Grandes grupos de negocio que se ven en el inicio. */
-export type BusinessGroup = "comida" | "tiendas" | "emprendimientos" | "servicios";
+export type BusinessGroup = "comida" | "tiendas" | "servicios";
 
 export interface BusinessGroupInfo {
   id: BusinessGroup;
@@ -29,8 +29,7 @@ export interface BusinessGroupInfo {
 export const BUSINESS_GROUPS: BusinessGroupInfo[] = [
   { id: "comida", label: "Comida", sub: "Restaurantes, café y más", emoji: "🍔", bg: "bg-[#FF8A1F]", tile: "bg-[#FFE7CF]" },
   { id: "tiendas", label: "Tiendas", sub: "Súper, licores, ferretería", emoji: "🛒", bg: "bg-[#1FA45B]", tile: "bg-[#D3F2DF]" },
-  { id: "emprendimientos", label: "Emprendimientos", sub: "Ropa, belleza, regalos", emoji: "🛍️", bg: "bg-[#7B3FE4]", tile: "bg-[#E7DCFB]" },
-  { id: "servicios", label: "Servicios", sub: "Te lo resuelven en casa", emoji: "🧰", bg: "bg-[#2F7BEB]", tile: "bg-[#D9E8FD]" },
+  { id: "servicios", label: "Servicios", sub: "Mandados y arreglos", emoji: "🧰", bg: "bg-[#2F7BEB]", tile: "bg-[#D9E8FD]" },
 ];
 
 export function groupInfo(id: string | null | undefined): BusinessGroupInfo {
@@ -49,12 +48,6 @@ export type BusinessKind =
   | "tienda"
   | "licoreria"
   | "ferreteria"
-  | "farmacia"
-  | "ropa"
-  | "belleza"
-  | "mascotas"
-  | "floristeria"
-  | "tecnologia"
   | "servicios";
 
 /**
@@ -200,55 +193,6 @@ export const BUSINESS_KINDS: BusinessKindInfo[] = [
     categories: ["Herramientas", "Electricidad", "Plomería", "Pintura", "Construcción", "Tornillería", "Jardín", "Hogar"],
     fields: [F.text("medida", "Medida o unidad", "Cómo se vende.", ["Unidad", "Por metro", "Galón", "Caja"]), F.text("marca", "Marca", "Opcional.")],
   },
-  {
-    id: "farmacia", group: "tiendas", emoji: "💊", label: "Farmacia", plural: "Farmacias", ...PRODUCT,
-    example: "Farmacia San José", about: "Medicinas, vitaminas y cuidado personal.",
-    itemExample: "Paracetamol 500 mg", itemDetail: "Para dolor y fiebre.",
-    categories: ["Medicinas", "Vitaminas", "Cuidado personal", "Bebés", "Primeros auxilios"],
-    fields: [F.text("presentacion", "Presentación", "Qué trae la caja o frasco.", ["Caja x 10 tabletas", "Frasco 120 ml"]), F.text("laboratorio", "Laboratorio o marca", "Opcional.")],
-    notice: "Los medicamentos que requieren receta se entregan solo al presentarla.",
-  },
-  /* ---------------------------- Emprendimientos -------------------------- */
-  {
-    id: "ropa", group: "emprendimientos", emoji: "👕", label: "Ropa y accesorios", plural: "Ropa y accesorios", ...PRODUCT,
-    item: "prenda", items: "prendas", menuTitle: "Catálogo y precios",
-    example: "Moda Cariamanga", about: "Ropa, calzado y accesorios con estilo.",
-    itemExample: "Camiseta básica", itemDetail: "Algodón, corte regular.",
-    categories: ["Damas", "Caballeros", "Niños", "Calzado", "Accesorios"],
-    fields: [
-      F.options("talla", "Tallas disponibles", "El cliente elige su talla.", ["S", "M", "L", "XL"]),
-      F.options("color", "Colores disponibles", "El cliente elige el color.", ["Negro", "Blanco", "Azul"]),
-    ],
-  },
-  {
-    id: "belleza", group: "emprendimientos", emoji: "💄", label: "Belleza y cuidado", plural: "Belleza y cuidado", ...PRODUCT,
-    example: "Bella Natural", about: "Maquillaje, cuidado de la piel y perfumes.",
-    itemExample: "Labial mate", itemDetail: "Larga duración.",
-    categories: ["Maquillaje", "Cuidado de la piel", "Cabello", "Perfumes", "Uñas"],
-    fields: [F.options("tono", "Tonos o aromas", "El cliente elige uno.", ["Rojo", "Nude", "Rosa"]), F.text("contenido", "Contenido", "Opcional.", ["30 ml", "100 g"])],
-  },
-  {
-    id: "mascotas", group: "emprendimientos", emoji: "🐾", label: "Mascotas", plural: "Mascotas", ...PRODUCT,
-    example: "Huellitas", about: "Alimento, juguetes y accesorios para tu mascota.",
-    itemExample: "Croquetas para perro", itemDetail: "Adulto, raza mediana.",
-    categories: ["Alimento", "Juguetes", "Higiene", "Accesorios"],
-    fields: [F.priced("presentacion", "Presentaciones", "Cada tamaño con su precio.", ["1 kg", "4 kg", "15 kg"]), F.text("para", "Para", "Qué mascota.", ["Perro", "Gato"])],
-  },
-  {
-    id: "floristeria", group: "emprendimientos", emoji: "💐", label: "Floristería y regalos", plural: "Floristerías y regalos", ...PRODUCT,
-    item: "arreglo", items: "arreglos", menuTitle: "Arreglos y precios",
-    example: "Detalles con Amor", about: "Arreglos florales, globos y desayunos sorpresa.",
-    itemExample: "Ramo de 12 rosas", itemDetail: "Rosas rojas con follaje y lazo.",
-    categories: ["Flores", "Desayunos sorpresa", "Globos", "Peluches", "Cajas regalo"],
-    fields: [F.priced("tamano", "Tamaño", "Cada tamaño con su precio.", ["Pequeño", "Mediano", "Grande"]), F.text("anticipacion", "Pedir con anticipación", "Si lo preparas por encargo.", ["Mismo día", "24 horas"])],
-  },
-  {
-    id: "tecnologia", group: "emprendimientos", emoji: "📱", label: "Tecnología", plural: "Tecnología", ...PRODUCT,
-    example: "TecnoCell", about: "Celulares, accesorios y reparaciones.",
-    itemExample: "Audífonos inalámbricos", itemDetail: "Bluetooth 5.3, estuche de carga.",
-    categories: ["Celulares", "Accesorios", "Audio", "Computación", "Cargadores"],
-    fields: [F.options("color", "Colores", "El cliente elige uno.", ["Negro", "Blanco"]), F.text("garantia", "Garantía", "Opcional.", ["3 meses", "6 meses", "1 año"]), F.text("marca", "Marca", "Opcional.")],
-  },
   /* ------------------------------ Servicios ----------------------------- */
   {
     id: "servicios", group: "servicios", emoji: "🧰", label: "Servicios", plural: "Servicios",
@@ -265,6 +209,9 @@ export const BUSINESS_KINDS: BusinessKindInfo[] = [
 export function kindInfo(kind: string | null | undefined): BusinessKindInfo {
   return BUSINESS_KINDS.find((k) => k.id === kind) ?? BUSINESS_KINDS[0];
 }
+
+/** Local interno que recibe los mandados: "llévame lo que te escriba". No se muestra en las listas. */
+export const ERRAND_STORE = { id: "mandados-al-toque", name: "Mandados Al Toque" };
 
 /** Tipos de negocio de un grupo. */
 export function kindsOf(group: BusinessGroup): BusinessKindInfo[] {
