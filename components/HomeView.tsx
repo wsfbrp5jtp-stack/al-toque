@@ -4,8 +4,12 @@ import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ADS_CONFIG,
+  BUSINESS_GROUPS,
   DELIVERY_ZONES,
+  groupInfo,
   kindInfo,
+  kindsOf,
+  type BusinessGroup,
   type BusinessKind,
   type Restaurant,
 } from "@/data/menu";
@@ -17,16 +21,12 @@ import BannerCarousel from "@/components/BannerCarousel";
 import OpenBadge from "@/components/OpenBadge";
 import SmartImage from "@/components/SmartImage";
 
-type Filter = "todos" | BusinessKind;
-
-/** Cómo se ve cada tipo de negocio en el inicio (color, dibujo y textos cortos). */
-const KIND_STYLE: Record<BusinessKind, { chip: string; title: string; sub: string; emoji: string; bg: string; tile: string }> = {
-  restaurante: { chip: "Comida", title: "Restaurantes", sub: "Comida a domicilio", emoji: "🍔", bg: "bg-[#FF8A1F]", tile: "bg-[#FFE7CF]" },
-  supermercado: { chip: "Súper", title: "Supermercados", sub: "Tu compra diaria", emoji: "🛒", bg: "bg-[#1FA45B]", tile: "bg-[#D3F2DF]" },
-  licoreria: { chip: "Licorería", title: "Licorerías", sub: "+18 años", emoji: "🍾", bg: "bg-[#7B3FE4]", tile: "bg-[#E7DCFB]" },
-  ferreteria: { chip: "Ferretería", title: "Ferreterías", sub: "Todo para tu casa", emoji: "🔨", bg: "bg-[#2F7BEB]", tile: "bg-[#D9E8FD]" },
-};
-const KINDS = Object.keys(KIND_STYLE) as BusinessKind[];
+/** Colores del grupo y dibujo del tipo de cada local. */
+function styleOf(r: Restaurant) {
+  const k = kindInfo(r.kind);
+  const g = groupInfo(k.group);
+  return { bg: g.bg, tile: g.tile, emoji: k.emoji };
+}
 
 /** Cuántos locales se muestran en "Cerca de ti" antes de tocar "Ver todo". */
 const FIRST_ROWS = 6;
@@ -35,7 +35,8 @@ const MIN_FEE = DELIVERY_ZONES.length ? Math.min(...DELIVERY_ZONES.map((z) => z.
 
 export default function HomeView() {
   const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<Filter>("todos");
+  const [group, setGroup] = useState<BusinessGroup | null>(null);
+  const [kind, setKind] = useState<BusinessKind | null>(null);
   const [showAll, setShowAll] = useState(false);
   const { restaurants, loading } = useRestaurants();
   const auth = useAuth();
@@ -47,7 +48,7 @@ export default function HomeView() {
     const q = normalize(query);
     return restaurants
       .map((r) => {
-        if (kind !== "todos" && kindInfo(r.kind).id !== kind) return null;
+        if (!matchesFilter(r)) return null;
         if (!q) return { restaurant: r, matches: [] as string[] };
         const nameMatch = normalize(r.name).includes(q) || normalize(r.description).includes(q);
         const matches = r.dishes
@@ -57,11 +58,15 @@ export default function HomeView() {
         return { restaurant: r, matches };
       })
       .filter((x): x is { restaurant: Restaurant; matches: string[] } => x !== null);
-  }, [query, kind, restaurants]);
+  }, [query, group, kind, restaurants]);
 
-  const countByKind = useMemo(() => {
+  const counts = useMemo(() => {
     const c: Record<string, number> = {};
-    for (const r of restaurants) c[kindInfo(r.kind).id] = (c[kindInfo(r.kind).id] ?? 0) + 1;
+    for (const r of restaurants) {
+      const k = kindInfo(r.kind);
+      c[k.id] = (c[k.id] ?? 0) + 1;
+      c[k.group] = (c[k.group] ?? 0) + 1;
+    }
     return c;
   }, [restaurants]);
 
@@ -70,116 +75,126 @@ export default function HomeView() {
     () =>
       restaurants.flatMap((r) =>
         (r.promotions ?? [])
-          .filter(() => kind === "todos" || kindInfo(r.kind).id === kind)
+          .filter(() => matchesFilter(r))
           .map((p) => ({ restaurant: r, promo: p })),
       ),
-    [restaurants, kind],
+    [restaurants, group, kind],
   );
 
   const searching = query.trim().length > 0;
   const visible = searching || showAll ? results : results.slice(0, FIRST_ROWS);
 
-  function pickKind(k: Filter) {
+  function matchesFilter(r: Restaurant) {
+    const k = kindInfo(r.kind);
+    if (kind) return k.id === kind;
+    if (group) return k.group === group;
+    return true;
+  }
+
+  function pick(g: BusinessGroup | null, k: BusinessKind | null = null) {
+    setGroup(g);
     setKind(k);
     setShowAll(false);
   }
 
-  function openKind(k: BusinessKind) {
-    pickKind(k);
+  function openGroup(g: BusinessGroup, k: BusinessKind | null = null) {
+    pick(g, k);
     requestAnimationFrame(() => document.getElementById("locales")?.scrollIntoView({ behavior: "smooth" }));
   }
 
+  const listTitle = kind ? kindInfo(kind).plural : group ? groupInfo(group).label : "Cerca de ti";
+  const home = !group && !searching; // vista principal, sin filtros
+
   return (
-    <main className="space-y-6 px-4 pb-8">
-      {/* Saludo */}
-      <section className="pt-1">
-        <p className="text-sm text-brand-ink/60">Hola, {firstName || "bienvenido"} 👋</p>
-        <h1 className="font-display text-[1.9rem] font-extrabold leading-[1.1] tracking-tight text-brand-ink">
-          ¿Qué necesitas hoy?
-        </h1>
+    <main className="space-y-7 px-4 pb-10">
+      {/* Saludo y buscador */}
+      <section className="space-y-3 pt-1">
+        <div>
+          <p className="text-sm text-brand-ink/60">Hola, {firstName || "bienvenido"} 👋</p>
+          <h1 className="font-display text-[1.75rem] font-extrabold leading-[1.1] tracking-tight text-brand-ink">
+            ¿Qué necesitas hoy?
+          </h1>
+        </div>
+        <label className="relative block">
+          <span className="sr-only">Buscar tiendas o productos</span>
+          <svg
+            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#8A8A93]"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
+            <path d="M20 20l-4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Buscar locales o productos"
+            className="h-12 w-full rounded-2xl border border-black/5 bg-white pl-12 pr-4 text-base shadow-card outline-none placeholder:text-[#8A8A93] focus:ring-2 focus:ring-brand-cocoa/30"
+          />
+        </label>
       </section>
 
-      {/* Buscador */}
-      <label className="relative -mt-2 block">
-        <span className="sr-only">Buscar tiendas o productos</span>
-        <svg
-          className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#8A8A93]"
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-        >
-          <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
-          <path d="M20 20l-4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-        </svg>
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar tiendas o productos"
-          className="h-12 w-full rounded-2xl border border-black/5 bg-white pl-12 pr-4 text-base shadow-card outline-none placeholder:text-[#8A8A93] focus:ring-2 focus:ring-brand-cocoa/30"
-        />
-      </label>
-
-      {/* Filtros rápidos */}
-      <div className="no-scrollbar -mx-4 -mt-2 flex gap-2 overflow-x-auto px-4" role="tablist" aria-label="Tipo de negocio">
-        {(["todos", ...KINDS] as Filter[]).map((f) => {
-          const active = f === kind;
-          return (
+      {/* Categorías: 4 grupos, livianos y en una sola fila */}
+      {home && (
+        <nav aria-label="Categorías" className="grid grid-cols-4 gap-2">
+          {BUSINESS_GROUPS.map((g) => (
             <button
-              key={f}
+              key={g.id}
               type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => pickKind(f)}
-              className={`h-10 shrink-0 rounded-full px-5 text-sm font-bold transition active:scale-95 ${
-                active ? "bg-[#111114] text-white ring-1 ring-white/15" : "bg-white text-[#1D1D1F] shadow-card"
-              }`}
+              onClick={() => openGroup(g.id)}
+              className="flex flex-col items-center gap-1.5 rounded-2xl py-1 active:scale-95"
             >
-              {f === "todos" ? "Todo" : KIND_STYLE[f].chip}
+              <span aria-hidden="true" className={`flex h-16 w-16 items-center justify-center rounded-2xl text-[2rem] ${g.tile}`}>
+                {g.emoji}
+              </span>
+              <span className="text-center text-[12px] font-bold leading-tight text-brand-ink">{g.label}</span>
             </button>
-          );
-        })}
-      </div>
+          ))}
+        </nav>
+      )}
 
-      {/* Tarjetas grandes de categorías */}
-      {!searching && (
-        <section aria-label="Categorías" className="grid grid-cols-2 gap-3">
-          {KINDS.map((k) => {
-            const s = KIND_STYLE[k];
-            const n = countByKind[k] ?? 0;
-            const sub = k === "restaurante" && n > 0 ? `${n} ${n === 1 ? "local" : "locales"}` : s.sub;
-            return (
-              <button
-                key={k}
-                type="button"
-                onClick={() => openKind(k)}
-                aria-label={`Ver ${s.title}`}
-                className={`relative h-[104px] overflow-hidden rounded-2xl ${s.bg} p-3 text-left text-white shadow-card transition active:scale-[0.97] ${
-                  kind === k ? "ring-4 ring-white/70" : ""
-                }`}
-              >
-                <span className="block font-display text-[1.05rem] font-extrabold leading-tight">{s.title}</span>
-                <span className="mt-0.5 block text-xs font-medium text-white/85">{sub}</span>
-                <span
-                  aria-hidden="true"
-                  className="absolute -bottom-3 -right-3 flex h-[76px] w-[76px] items-center justify-center rounded-full bg-white/20 text-[2.4rem]"
-                >
-                  {s.emoji}
-                </span>
-              </button>
-            );
-          })}
+      {/* Dentro de un grupo: volver y sus tipos */}
+      {group && !searching && (
+        <section className="space-y-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => pick(null)}
+              aria-label="Volver al inicio"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-card active:scale-95"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+            <h2 className="font-display text-2xl font-extrabold text-brand-ink">
+              {groupInfo(group).emoji} {groupInfo(group).label}
+            </h2>
+          </div>
+          <KindRow group={group} active={kind} counts={counts} onPick={(k) => pick(group, k === kind ? null : k)} />
         </section>
       )}
 
-      {/* Promociones, anuncios y eventos */}
-      {!searching && (
+      {/* ¿Qué se te antoja? (tipos de comida) */}
+      {home && (
+        <section aria-labelledby="antojo-title" className="space-y-3">
+          <h2 id="antojo-title" className="font-display text-lg font-extrabold text-brand-ink">
+            ¿Qué se te antoja?
+          </h2>
+          <KindRow group="comida" active={null} counts={counts} onPick={(k) => openGroup("comida", k)} />
+        </section>
+      )}
+
+      {/* Promociones y eventos (solo en el inicio, sin saturar) */}
+      {home && (
         <section aria-labelledby="promos-title" className="space-y-3">
           <div className="flex items-end justify-between">
-            <h2 id="promos-title" className="font-display text-xl font-extrabold text-brand-ink">
-              🔥 Promociones y eventos
+            <h2 id="promos-title" className="font-display text-lg font-extrabold text-brand-ink">
+              Promociones y eventos
             </h2>
             <a
               href={`https://wa.me/593967453583?text=${encodeURIComponent("Hola, quiero promocionar mi negocio o evento en Al Toque")}`}
@@ -195,26 +210,21 @@ export default function HomeView() {
 
           {localPromos.length > 0 && (
             <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
-              {localPromos.map(({ restaurant, promo }) => {
-                const s = KIND_STYLE[kindInfo(restaurant.kind).id as BusinessKind] ?? KIND_STYLE.restaurante;
+              {localPromos.slice(0, 8).map(({ restaurant, promo }) => {
+                const s = styleOf(restaurant);
                 return (
                   <Link
                     key={`${restaurant.id}-${promo.id}`}
                     href={`/local?id=${encodeURIComponent(restaurant.id)}`}
-                    className="flex w-64 shrink-0 snap-start gap-3 rounded-2xl bg-white p-3 shadow-card active:scale-[0.98]"
+                    className="flex w-60 shrink-0 snap-start gap-3 rounded-2xl bg-white p-3 shadow-card active:scale-[0.98]"
                   >
-                    <span
-                      aria-hidden="true"
-                      className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl ${s.tile} text-2xl`}
-                    >
+                    <span aria-hidden="true" className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${s.tile} text-xl`}>
                       🎁
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-[11px] font-extrabold uppercase tracking-wide text-[#E30613]">
-                        Promo · {restaurant.name}
-                      </span>
+                      <span className="block truncate text-[11px] font-bold text-[#E30613]">{restaurant.name}</span>
                       <span className="block truncate font-display text-[15px] font-bold text-[#1D1D1F]">{promo.title}</span>
-                      <span className="line-clamp-2 text-xs text-[#1D1D1F]/65">{promo.description}</span>
+                      <span className="line-clamp-1 text-xs text-[#1D1D1F]/60">{promo.description}</span>
                     </span>
                   </Link>
                 );
@@ -224,19 +234,11 @@ export default function HomeView() {
         </section>
       )}
 
-      {/* Cerca de ti / resultados */}
+      {/* Locales */}
       <section id="locales" className="scroll-mt-20 space-y-3">
         <div className="flex items-end justify-between">
-          <h2 className="font-display text-xl font-extrabold text-brand-ink">
-            {loading
-              ? "Cargando locales…"
-              : searching
-                ? results.length > 0
-                  ? "Resultados"
-                  : "Sin resultados"
-                : kind === "todos"
-                  ? "Cerca de ti"
-                  : KIND_STYLE[kind].title}
+          <h2 className="font-display text-lg font-extrabold text-brand-ink">
+            {loading ? "Cargando locales…" : searching ? (results.length > 0 ? "Resultados" : "Sin resultados") : kind ? kindInfo(kind).plural : group ? "Todos los locales" : listTitle}
           </h2>
           {!searching && !loading && results.length > FIRST_ROWS && (
             <button type="button" onClick={() => setShowAll((v) => !v)} className="text-sm font-bold text-[#E30613]">
@@ -257,7 +259,7 @@ export default function HomeView() {
           <p className="rounded-2xl bg-white p-4 text-sm text-brand-ink/70 shadow-card">
             {query
               ? `No encontramos locales o productos con “${query}”. Prueba con otra palabra.`
-              : `Todavía no hay ${kind === "todos" ? "locales" : KIND_STYLE[kind].title.toLowerCase()} en Al Toque.`}
+              : `Todavía no hay locales en ${kind ? kindInfo(kind).plural : group ? groupInfo(group).label : "Al Toque"}.`}
             {!query && (
               <>
                 {" "}
@@ -270,16 +272,12 @@ export default function HomeView() {
         )}
 
         {visible.map(({ restaurant, matches }, index) => {
-          const showAd =
-            ADS_CONFIG.inlineAds.length > 0 &&
-            (index + 1) % (ADS_CONFIG.inlineEvery + 2) === 0 &&
-            index < visible.length - 1;
-          const ad =
-            ADS_CONFIG.inlineAds[Math.floor(index / (ADS_CONFIG.inlineEvery + 2)) % ADS_CONFIG.inlineAds.length];
+          // Un solo anuncio en la lista, después del tercer local, para no saturar
+          const ad = home && index === 2 && visible.length > 3 ? ADS_CONFIG.inlineAds[0] : null;
           return (
             <Fragment key={restaurant.id}>
               <StoreRow restaurant={restaurant} matches={matches} />
-              {showAd && <AdCard ad={ad} />}
+              {ad && <AdCard ad={ad} />}
             </Fragment>
           );
         })}
@@ -298,10 +296,49 @@ export default function HomeView() {
   );
 }
 
+/** Fila deslizable de tipos de negocio de un grupo (círculos con dibujo). */
+function KindRow({
+  group,
+  active,
+  counts,
+  onPick,
+}: {
+  group: BusinessGroup;
+  active: BusinessKind | null;
+  counts: Record<string, number>;
+  onPick: (k: BusinessKind) => void;
+}) {
+  return (
+    <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
+      {kindsOf(group).map((k) => {
+        const on = active === k.id;
+        return (
+          <button
+            key={k.id}
+            type="button"
+            onClick={() => onPick(k.id)}
+            aria-pressed={on}
+            className="flex w-[76px] shrink-0 flex-col items-center gap-1.5 active:scale-95"
+          >
+            <span
+              aria-hidden="true"
+              className={`flex h-16 w-16 items-center justify-center rounded-full text-[1.9rem] shadow-card ${
+                on ? "bg-[#111114] ring-4 ring-[#E30613]/60" : "bg-white"
+              }`}
+            >
+              {k.emoji}
+            </span>
+            <span className="text-center text-[12px] font-bold leading-tight text-brand-ink">{k.plural}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Fila compacta de un local, al estilo de la lista "Cerca de ti". */
 function StoreRow({ restaurant, matches }: { restaurant: Restaurant; matches: string[] }) {
-  const k = kindInfo(restaurant.kind).id as BusinessKind;
-  const s = KIND_STYLE[k] ?? KIND_STYLE.restaurante;
+  const s = styleOf(restaurant);
   const topic = restaurant.dishes[0]?.category || kindInfo(restaurant.kind).label;
   const parts = [topic, restaurant.deliveryTime, MIN_FEE > 0 ? `Envío ${money(MIN_FEE)}` : ""].filter(Boolean);
   return (
