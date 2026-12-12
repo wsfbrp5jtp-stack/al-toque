@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { kindInfo, type Category, type Restaurant } from "@/data/menu";
+import { kindInfo, readExtra, type BusinessKindInfo, type Category, type Dish, type Restaurant } from "@/data/menu";
 import { cartKey, useCart } from "@/context/CartContext";
 import { isClosedByOwner, money, normalize } from "@/lib/utils";
 import KindIcon from "@/components/KindIcon";
@@ -11,7 +11,8 @@ import OpenBadge from "@/components/OpenBadge";
 import QtyControl from "@/components/QtyControl";
 
 export default function RestaurantView({ restaurant }: { restaurant: Restaurant }) {
-  const { addItem, getQuantity, setQuantity } = useCart();
+  const { addItem, getQuantity, setQuantity, countOfDish } = useCart();
+  const [choosing, setChoosing] = useState<Dish | null>(null);
   const kind = kindInfo(restaurant.kind);
   const closed = isClosedByOwner(restaurant);
   const [query, setQuery] = useState("");
@@ -120,7 +121,7 @@ export default function RestaurantView({ restaurant }: { restaurant: Restaurant 
           <p className="rounded-2xl bg-white p-4 text-sm text-brand-ink/70 shadow-card">
             {q
               ? `No encontramos ${kind.items} con “${query}”.`
-              : kind.id === "restaurante"
+              : kind.group === "comida"
                 ? "Este local todavía está preparando su menú."
                 : "Este local todavía está cargando sus productos."}
           </p>
@@ -132,6 +133,10 @@ export default function RestaurantView({ restaurant }: { restaurant: Restaurant 
               {group.dishes.map((dish) => {
                 const key = cartKey(restaurant.id, dish.id);
                 const qty = getQuantity(key);
+                const ex = readExtra(kind, dish.extra);
+                const prices = ex.priced.flatMap((p) => p.options.map((o) => o.price));
+                const minPrice = prices.length ? Math.min(...prices) : dish.price;
+                const inCart = ex.needsChoice ? countOfDish(restaurant.id, dish.id) : qty;
                 return (
                   <li key={dish.id} className="flex gap-3 rounded-2xl bg-white p-3 shadow-card">
                     <SmartImage
@@ -142,10 +147,35 @@ export default function RestaurantView({ restaurant }: { restaurant: Restaurant 
                     <div className="flex min-w-0 flex-1 flex-col">
                       <h3 className="font-semibold leading-tight">{dish.name}</h3>
                       <p className="mt-0.5 line-clamp-2 text-xs text-brand-ink/65">{dish.description}</p>
+                      {(ex.texts.length > 0 || ex.options.length > 0 || ex.priced.length > 0) && (
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {ex.texts.map((t) => (
+                            <span key={t.field.key} className="rounded-full bg-brand-sand px-2 py-0.5 text-[11px] font-semibold text-brand-ink/80">
+                              {t.field.label}: {t.value}
+                            </span>
+                          ))}
+                          {[...ex.priced.map((p) => ({ k: p.field.key, l: p.field.label, n: p.options.length })), ...ex.options.map((o) => ({ k: o.field.key, l: o.field.label, n: o.options.length }))].map((o) => (
+                            <span key={o.k} className="rounded-full bg-brand-sand px-2 py-0.5 text-[11px] font-semibold text-brand-ink/80">
+                              {o.n} {o.l.toLowerCase()}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       <div className="mt-auto flex items-center justify-between pt-2">
-                        <span className="font-display text-lg font-bold text-brand-cocoa">{money(dish.price)}</span>
+                        <span className="font-display text-lg font-bold text-brand-cocoa">
+                          {ex.priced.length > 0 && prices.length > 1 && <span className="mr-1 text-xs font-semibold text-brand-ink/60">desde</span>}
+                          {money(minPrice)}
+                        </span>
                         {closed ? (
                           <span className="rounded-full bg-zinc-200 px-4 py-2 text-sm font-bold text-zinc-600">Cerrado</span>
+                        ) : ex.needsChoice ? (
+                          <button
+                            type="button"
+                            onClick={() => setChoosing(dish)}
+                            className="h-10 rounded-full bg-brand-cocoa px-4 text-sm font-bold text-white active:scale-95"
+                          >
+                            {inCart > 0 ? `Elegir otro (${inCart})` : "Elegir"}
+                          </button>
                         ) : qty === 0 ? (
                           <button
                             type="button"
@@ -172,6 +202,93 @@ export default function RestaurantView({ restaurant }: { restaurant: Restaurant 
           </div>
         ))}
       </section>
+
+      {choosing && (
+        <ChoiceSheet
+          kind={kind}
+          dish={choosing}
+          onClose={() => setChoosing(null)}
+          onAdd={(choice) => {
+            addItem(restaurant, choosing, choice);
+            setChoosing(null);
+          }}
+        />
+      )}
     </main>
+  );
+}
+
+/** Hoja para elegir talla, tamaño, color… antes de agregar al carrito. */
+function ChoiceSheet({
+  kind,
+  dish,
+  onClose,
+  onAdd,
+}: {
+  kind: BusinessKindInfo;
+  dish: Dish;
+  onClose: () => void;
+  onAdd: (choice: { id: string; label: string; price: number }) => void;
+}) {
+  const ex = readExtra(kind, dish.extra);
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const groups = [
+    ...ex.priced.map((p) => ({ key: p.field.key, label: p.field.label, options: p.options.map((o) => ({ name: o.name, price: o.price as number | null })) })),
+    ...ex.options.map((o) => ({ key: o.field.key, label: o.field.label, options: o.options.map((n) => ({ name: n, price: null as number | null })) })),
+  ];
+  const missing = groups.filter((g) => !picked[g.key]);
+  const pricedGroup = ex.priced[0];
+  const price = pricedGroup ? pricedGroup.options.find((o) => o.name === picked[pricedGroup.field.key])?.price ?? null : dish.price;
+  const names = groups.map((g) => picked[g.key]).filter(Boolean);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={`Elegir opciones de ${dish.name}`}>
+      <button type="button" aria-label="Cerrar" onClick={onClose} className="absolute inset-0 bg-black/50" />
+      <div className="relative max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-brand-cream p-5 pb-8 shadow-float">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="font-display text-xl font-extrabold leading-tight">{dish.name}</h2>
+            {dish.description && <p className="mt-1 text-sm text-brand-ink/65">{dish.description}</p>}
+          </div>
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white shadow-card">
+            ✕
+          </button>
+        </div>
+        {groups.map((g) => (
+          <fieldset key={g.key} className="mt-5">
+            <legend className="mb-2 text-sm font-bold text-brand-ink">
+              {g.label} <span className="font-semibold text-red-700">· obligatorio</span>
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {g.options.map((o) => {
+                const active = picked[g.key] === o.name;
+                return (
+                  <button
+                    key={o.name}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setPicked((p) => ({ ...p, [g.key]: o.name }))}
+                    className={`min-h-11 rounded-2xl border-2 px-4 py-2 text-sm font-bold transition ${
+                      active ? "border-brand-cocoa bg-brand-cocoa text-white" : "border-brand-sand bg-white text-brand-ink"
+                    }`}
+                  >
+                    {o.name}
+                    {o.price !== null && <span className={`ml-1.5 font-semibold ${active ? "text-white/85" : "text-brand-cocoa"}`}>{money(o.price)}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        ))}
+        <button
+          type="button"
+          disabled={missing.length > 0 || price === null}
+          onClick={() => price !== null && onAdd({ id: names.join("|"), label: names.join(" · "), price })}
+          className="mt-6 flex h-14 w-full items-center justify-center rounded-2xl bg-brand-cocoa font-bold text-white disabled:opacity-50"
+        >
+          {missing.length > 0 ? `Elige ${missing[0].label.toLowerCase()}` : `Agregar · ${money(price ?? 0)}`}
+        </button>
+      </div>
+    </div>
   );
 }
