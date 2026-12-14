@@ -20,13 +20,26 @@ export default function ActiveOrderChip() {
   }, [path]);
 
   // Estado del motorizado para mostrar "va en camino" en el botón
-  const [live, setLive] = useState<{ status?: string; rider?: string } | null>(null);
+  const [live, setLive] = useState<{ status?: string; rider?: string; closed?: boolean } | null>(null);
   useEffect(() => {
     if (!order) return;
     let stop = false;
     const check = () =>
-      rpc<{ delivery_status?: string; rider_name?: string } | null>("order_status", { p_token: order.token })
-        .then((d) => !stop && setLive(d ? { status: d.delivery_status, rider: d.rider_name } : null))
+      rpc<{ delivery_status?: string; rider_name?: string; stores?: { status: string }[] } | null>("order_status", { p_token: order.token })
+        .then(
+          (d) =>
+            !stop &&
+            setLive(
+              d
+                ? {
+                    status: d.delivery_status,
+                    rider: d.rider_name,
+                    // Cancelado o rechazado por todos los locales: ya no hay pedido activo
+                    closed: (d.stores ?? []).length > 0 && (d.stores ?? []).every((s) => s.status === "rechazado"),
+                  }
+                : null,
+            ),
+        )
         .catch(() => null);
     check();
     const t = window.setInterval(check, 20000);
@@ -36,7 +49,7 @@ export default function ActiveOrderChip() {
     };
   }, [order]);
 
-  if (live?.status === "entregado") return null;
+  if (live?.status === "entregado" || live?.closed) return null;
   const moving = live?.status === "en_camino" || live?.status === "asignado";
 
   if (!order || path?.startsWith("/pedido") || path?.startsWith("/negocio") || path?.startsWith("/admin")) return null;
