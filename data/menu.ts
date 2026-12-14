@@ -299,6 +299,9 @@ export interface DeliveryZone {
   id: string;
   name: string;
   fee: number;
+  /** Punto aproximado del barrio (para sugerirlo con el GPS del cliente). */
+  lat?: number;
+  lng?: number;
 }
 
 export interface Ad {
@@ -438,15 +441,73 @@ export const ADS_CONFIG = {
 
 /* -------------------- 3. TARIFAS DE ENVÍO POR BARRIO ---------------- */
 
+/** Centro de Cariamanga: Parque Central. Desde aquí se mide la distancia de entrega. */
+export const CITY_CENTER = { lat: -4.32606, lng: -79.55596 };
+/** Hasta esta distancia del Parque Central el envío cuesta lo mínimo. */
+export const NEAR_RADIUS_M = 650;
+/** Más allá de esta distancia ya no se cubre (fuera de la zona urbana). */
+export const MAX_RADIUS_M = 2200;
+export const FEE_NEAR = 1.25;
+export const FEE_FAR = 1.5;
+
+/**
+ * Barrios de Cariamanga con su tarifa.
+ * $1.25 → centro y barrios a menos de ~650 m del Parque Central.
+ * $1.50 → resto de la zona urbana.
+ */
 export const DELIVERY_ZONES: DeliveryZone[] = [
-  { id: "centro", name: "Centro", fee: 1.25 },
-  { id: "parque-central", name: "Parque Central", fee: 1.25 },
-  { id: "san-jose", name: "Barrio San José", fee: 1.5 },
-  { id: "la-merced", name: "Barrio La Merced", fee: 1.5 },
-  { id: "el-terminal", name: "Sector Terminal", fee: 1.5 },
-  { id: "las-palmas", name: "Las Palmas (zona alejada)", fee: 2.0 },
-  { id: "via-principal", name: "Vía Principal (zona alejada)", fee: 2.0 },
+  // $1.25 · Centro
+  { id: "centro", name: "Centro / Parque Central", fee: FEE_NEAR, lat: -4.32606, lng: -79.55596 },
+  { id: "la-merced", name: "La Merced", fee: FEE_NEAR, lat: -4.32807, lng: -79.55463 },
+  { id: "terminal", name: "Terminal Terrestre", fee: FEE_NEAR, lat: -4.3279, lng: -79.5573 },
+  { id: "san-vicente", name: "San Vicente", fee: FEE_NEAR, lat: -4.32458, lng: -79.55254 },
+  { id: "la-loma", name: "La Loma", fee: FEE_NEAR, lat: -4.32462, lng: -79.55219 },
+  { id: "san-sebastian", name: "San Sebastián", fee: FEE_NEAR, lat: -4.32879, lng: -79.55268 },
+  { id: "ciudadela-crespo", name: "Ciudadela Crespo", fee: FEE_NEAR, lat: -4.32169, lng: -79.55543 },
+  { id: "la-nube", name: "La Nube", fee: FEE_NEAR, lat: -4.32858, lng: -79.56025 },
+  { id: "chile", name: "Chile", fee: FEE_NEAR, lat: -4.32831, lng: -79.56048 },
+  { id: "el-mirador", name: "El Mirador", fee: FEE_NEAR, lat: -4.32464, lng: -79.55053 },
+  // $1.50 · Resto de la ciudad
+  { id: "bano-del-inca", name: "Baño del Inca", fee: FEE_FAR, lat: -4.32241, lng: -79.55065 },
+  { id: "amazonas", name: "Ciudadela Amazonas", fee: FEE_FAR, lat: -4.33094, lng: -79.56022 },
+  { id: "espiritu-santo", name: "Espíritu Santo", fee: FEE_FAR, lat: -4.3326, lng: -79.55504 },
+  { id: "la-fragua", name: "La Fragua", fee: FEE_FAR, lat: -4.33295, lng: -79.55601 },
+  { id: "el-dorado", name: "El Dorado", fee: FEE_FAR, lat: -4.33294, lng: -79.56309 },
+  { id: "el-baloncito", name: "El Baloncito", fee: FEE_FAR, lat: -4.3341, lng: -79.5525 },
+  { id: "pueblo-nuevo", name: "Pueblo Nuevo", fee: FEE_FAR, lat: -4.33757, lng: -79.55302 },
+  { id: "los-cipreses", name: "Los Cipreses", fee: FEE_FAR, lat: -4.3365, lng: -79.5545 },
+  { id: "alcaparrozas", name: "Alcaparrozas", fee: FEE_FAR, lat: -4.33589, lng: -79.56442 },
+  { id: "sector-norte", name: "Sector norte (vía a Amaluza)", fee: FEE_FAR, lat: -4.3195, lng: -79.5525 },
+  { id: "otro", name: "Otro barrio de Cariamanga", fee: FEE_FAR },
 ];
+
+/** Distancia en metros entre dos puntos. */
+export function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const R = 6371000;
+  const toRad = (x: number) => (x * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/** Tarifa según la ubicación del cliente (GPS). null = fuera de la zona de entrega. */
+export function feeForLocation(p: { lat: number; lng: number }): { fee: number; meters: number; nearestZoneId: string } | null {
+  const meters = distanceM(CITY_CENTER, p);
+  if (meters > MAX_RADIUS_M) return null;
+  let nearest = DELIVERY_ZONES[0];
+  let best = Infinity;
+  for (const z of DELIVERY_ZONES) {
+    if (z.lat == null || z.lng == null) continue;
+    const d = distanceM({ lat: z.lat, lng: z.lng }, p);
+    if (d < best) {
+      best = d;
+      nearest = z;
+    }
+  }
+  return { fee: meters <= NEAR_RADIUS_M ? FEE_NEAR : FEE_FAR, meters, nearestZoneId: nearest.id };
+}
+
 
 /* ---------------------- RANKING MENSUAL DE CLIENTES ---------------- */
 
