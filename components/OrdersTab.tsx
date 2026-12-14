@@ -389,7 +389,7 @@ function OrderCard({
             {order.customer_name || "Cliente"} · {time}
           </p>
         </div>
-        <StatusPill status={order.status} />
+        <StatusPill status={order.status} cancelled={order.reject_reason === "Cancelado por el cliente"} />
       </div>
       {order.status === "recibido" && !order.prep_minutes && <PrepTimePicker onPick={onPrepTime} />}
       {order.status === "recibido" && order.prep_minutes && order.ready_by ? (
@@ -410,7 +410,7 @@ function OrderCard({
         <span>{money(Number(order.subtotal))}</span>
       </div>
       {rejected && (
-        <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">Rechazado: {order.reject_reason || "sin motivo"}</p>
+        <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{order.reject_reason === "Cancelado por el cliente" ? "El cliente canceló este pedido antes de que lo aceptaras." : `Rechazado: ${order.reject_reason || "sin motivo"}`}</p>
       )}
       {isNew && !rejecting && (
         <div className="grid grid-cols-[1fr_auto] gap-2">
@@ -533,7 +533,8 @@ function PrepTimePicker({ onPick }: { onPick: (minutes: number) => void }) {
   );
 }
 
-function StatusPill({ status }: { status: StoreOrderRow["status"] }) {
+function StatusPill({ status, cancelled }: { status: StoreOrderRow["status"]; cancelled?: boolean }) {
+  if (cancelled) return <span className="shrink-0 rounded-full bg-zinc-200 px-3 py-1 text-xs font-bold text-zinc-700">Cancelado</span>;
   const map = {
     nuevo: ["Nuevo", "bg-brand-cocoa text-white"],
     recibido: ["Preparando", "bg-amber-100 text-amber-900"],
