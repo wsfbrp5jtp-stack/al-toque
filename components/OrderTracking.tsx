@@ -65,6 +65,8 @@ interface TrackData {
 }
 
 const POLL_MS = 8000;
+const CANCEL_REASON = "Cancelado por el cliente";
+const isCancelled = (s: { status: StoreStatus; reason?: string }) => s.status === "rechazado" && s.reason === CANCEL_REASON;
 const POLL_LIVE_MS = 5000; // más seguido cuando la moto va en camino
 
 function overall(d: TrackData) {
@@ -78,6 +80,14 @@ function overall(d: TrackData) {
     return { key: "asignado", title: `🛵 ${rider} va a recoger tu pedido`, text: "Apenas lo recoja, lo verás moverse en el mapa.", tone: "bg-emerald-100 text-emerald-900", step: 2 };
   if (d.stores.length === 0)
     return { key: "enviado", title: "Pedido enviado", text: "Lo recibimos por WhatsApp. Te confirmamos por ahí.", tone: "bg-brand-sand text-brand-ink", step: 1 };
+  if (live.length === 0 && d.stores.every(isCancelled))
+    return {
+      key: "rechazado",
+      title: "🚫 Pedido cancelado",
+      text: "Cancelaste este pedido antes de que el local lo aceptara. No se te cobrará nada.",
+      tone: "bg-zinc-100 text-zinc-800",
+      step: 0,
+    };
   if (live.length === 0)
     return {
       key: "rechazado",
@@ -237,6 +247,8 @@ export default function OrderTracking() {
 
       {showCountdown && <PrepCountdown data={d} />}
 
+      {canCancel(d) && <CancelOrder token={token} onDone={load} />}
+
       {showPushCard && (
         <Card className="space-y-2">
           <p className="font-bold">🔔 Avísame cuando salga mi pedido</p>
@@ -311,11 +323,11 @@ export default function OrderTracking() {
         <Card key={s.business_id}>
           <div className="mb-2 flex items-start justify-between gap-2">
             <p className="font-bold text-brand-ink">{s.name}</p>
-            <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${STORE_LABEL[s.status][1]}`}>
-              {STORE_LABEL[s.status][0]}
+            <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${isCancelled(s) ? "bg-zinc-200 text-zinc-700" : STORE_LABEL[s.status][1]}`}>
+              {isCancelled(s) ? "Cancelado" : STORE_LABEL[s.status][0]}
             </span>
           </div>
-          {s.status === "rechazado" && (
+          {s.status === "rechazado" && !isCancelled(s) && (
             <p className="mb-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
               Motivo: {s.reason || "el local no puede atenderlo ahora."}
             </p>
@@ -411,6 +423,74 @@ function PrepCountdown({ data }: { data: TrackData }) {
           : `Listo aprox. a las ${at}${live.length > 1 ? " (cuenta el local más tardado)" : ""}. Luego el motorizado lo lleva a tu casa.`}
         {pendingTime && !late ? " Otro local aún está indicando su tiempo." : ""}
       </p>
+    </div>
+  );
+}
+
+/** Se puede cancelar mientras ningún local haya aceptado y no haya motorizado. */
+function canCancel(d: TrackData) {
+  const live = d.stores.filter((s) => s.status !== "rechazado");
+  return (d.delivery_status ?? "pendiente") === "pendiente" && live.length > 0 && live.every((s) => s.status === "nuevo");
+}
+
+function CancelOrder({ token, onDone }: { token: string; onDone: () => void }) {
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function cancel() {
+    setBusy(true);
+    setErr(null);
+    try {
+      await rpc<boolean>("order_cancel", { p_token: token });
+      onDone();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "No se pudo cancelar. Intenta de nuevo.");
+      onDone();
+    } finally {
+      setBusy(false);
+      setAsk(false);
+    }
+  }
+
+  return (
+    <div className="rounded-2xl bg-white p-4 shadow-card">
+      {ask ? (
+        <>
+          <p className="text-sm font-bold text-[#1D1D1F]">¿Seguro que quieres cancelar el pedido?</p>
+          <p className="mt-1 text-xs text-[#1D1D1F]/60">El local todavía no lo acepta, así que no se te cobrará nada.</p>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setAsk(false)}
+              disabled={busy}
+              className="h-11 flex-1 rounded-full bg-[#F1F1F3] text-sm font-bold text-[#1D1D1F]"
+            >
+              No, seguir esperando
+            </button>
+            <button
+              type="button"
+              onClick={cancel}
+              disabled={busy}
+              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-red-600 text-sm font-bold text-white disabled:opacity-60"
+            >
+              {busy ? <Spinner /> : null} Sí, cancelar
+            </button>
+          </div>
+        </>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setAsk(true)}
+          className="h-11 w-full rounded-full border-2 border-red-200 text-sm font-bold text-red-700"
+        >
+          Cancelar pedido
+        </button>
+      )}
+      {!ask && (
+        <p className="mt-2 text-center text-xs text-[#1D1D1F]/55">Puedes cancelar solo hasta que el local acepte tu pedido.</p>
+      )}
+      {err && <p className="mt-2 text-center text-sm font-semibold text-red-700">{err}</p>}
     </div>
   );
 }
