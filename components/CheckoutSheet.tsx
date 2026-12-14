@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ADS_CONFIG, DELIVERY_ZONES, FEE_FAR, FEE_NEAR, STORE_CONFIG, feeForLocation } from "@/data/menu";
+import { ADS_CONFIG, DELIVERY_ZONES, FEE_FAR, FEE_NEAR, FEE_OUT, STORE_CONFIG, feeForLocation } from "@/data/menu";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { callFunction, db, rpc, supabaseEnabled } from "@/lib/supabase";
@@ -42,7 +42,7 @@ export default function CheckoutSheet() {
   const zone = DELIVERY_ZONES.find((z) => z.id === zoneId);
   // Con GPS, la tarifa sale de la distancia real al Parque Central; si no, del barrio elegido
   const gps = coords ? feeForLocation(coords) : null;
-  const outOfArea = Boolean(coords) && !gps;
+  const outOfArea = Boolean(gps?.outside);
   const zoneFee = gps ? gps.fee : zone?.fee ?? 0;
   // Envío según el barrio + recargo por cada tienda adicional (parada extra)
   const extraStops = Math.max(cart.stores.length - 1, 0);
@@ -75,7 +75,6 @@ export default function CheckoutSheet() {
     const e: Errors = {};
     if (name.trim().length < 2) e.name = "Escribe tu nombre.";
     if (!zone) e.zone = "Elige tu barrio.";
-    if (outOfArea) e.zone = "Tu ubicación está fuera de la zona de entrega de Cariamanga. Escríbenos por WhatsApp.";
     if (address.trim().length < 5) e.address = "Escribe la dirección exacta.";
     if (payment === "efectivo" && cash) {
       if (Number.isNaN(cashNumber) || cashNumber <= 0) e.cash = "Escribe un monto válido.";
@@ -284,8 +283,8 @@ export default function CheckoutSheet() {
             <Field label="Barrio" error={errors.zone}>
               <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} className={inputClass(!!errors.zone)}>
                 <option value="">Elige tu barrio…</option>
-                {[FEE_NEAR, FEE_FAR].map((fee) => (
-                  <optgroup key={fee} label={`Envío ${money(fee)}`}>
+                {[FEE_NEAR, FEE_FAR, FEE_OUT].map((fee) => (
+                  <optgroup key={fee} label={fee === FEE_OUT ? `Fuera de la zona · ${money(fee)}` : `Envío ${money(fee)}`}>
                     {DELIVERY_ZONES.filter((z) => z.fee === fee).map((z) => (
                       <option key={z.id} value={z.id}>
                         {z.name}
@@ -309,7 +308,7 @@ export default function CheckoutSheet() {
             <div className="rounded-xl bg-brand-sand p-3">
               {coords ? (
                 <p className="flex items-center justify-between gap-2 text-sm font-semibold text-emerald-800">
-                  <span>{outOfArea ? "⚠️ Fuera de la zona de entrega" : `📍 Ubicación lista · envío ${money(zoneFee)}`}</span>
+                  <span>{outOfArea ? `📍 Fuera de la zona urbana · carrera ${money(zoneFee)}` : `📍 Ubicación lista · envío ${money(zoneFee)}`}</span>
                   <button type="button" onClick={() => setCoords(null)} className="text-brand-cocoa underline">
                     Quitar
                   </button>
@@ -326,8 +325,9 @@ export default function CheckoutSheet() {
                       setCoords(p);
                       const g = feeForLocation(p);
                       // Sugiere el barrio más cercano si aún no eligió uno
-                      if (g && !zoneId) setZoneId(g.nearestZoneId);
-                      if (!g) setToast("Tu ubicación está fuera de la zona de entrega de Cariamanga.");
+                      if (g.outside) setZoneId(g.nearestZoneId);
+                      else if (!zoneId) setZoneId(g.nearestZoneId);
+                      if (g.outside) setToast(`Estás fuera de la zona urbana: la carrera cuesta ${money(FEE_OUT)}.`);
                     }
                     else setToast("No pudimos ver tu ubicación. Activa el GPS y da permiso.");
                   }}
