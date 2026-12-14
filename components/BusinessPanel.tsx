@@ -804,6 +804,7 @@ function NameHeader({
             <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </Link>
+        <ProfilePhoto business={business} onSaved={onSaved} notify={notify} />
         {!editing ? (
           <>
             <h1 className="min-w-0 flex-1 break-words font-display text-2xl font-extrabold leading-tight text-brand-ink">
@@ -854,6 +855,63 @@ function NameHeader({
   );
 }
 
+/** Foto de perfil del local: se toca, se elige la imagen y se guarda al instante. */
+function ProfilePhoto({
+  business,
+  onSaved,
+  notify,
+}: {
+  business: BusinessRow;
+  onSaved: (b: BusinessRow) => void;
+  notify: (m: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return notify("Elige una imagen (JPG o PNG).");
+    if (file.size > 5 * 1024 * 1024) return notify("La imagen pesa más de 5 MB.");
+    setBusy(true);
+    try {
+      const url = await uploadImage(business.id, file);
+      const rows = await db<BusinessRow[]>(`businesses?id=eq.${encodeURIComponent(business.id)}`, {
+        method: "PATCH",
+        body: { image: url },
+        returnRows: true,
+      });
+      if (!rows[0]) throw new Error("No tienes permiso para cambiar este local.");
+      onSaved({ ...business, image: url });
+      notify("✅ Foto de perfil actualizada.");
+    } catch (err) {
+      notify(friendlyError(err));
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => input.current?.click()}
+        aria-label="Cambiar la foto de perfil del local"
+        className="relative h-14 w-14 shrink-0 rounded-full bg-white shadow-card active:scale-95"
+      >
+        <SmartImage key={business.image} src={business.image} alt={`Foto de ${business.name}`} placeholderLabel="Foto" className="h-full w-full rounded-full" />
+        <span
+          aria-hidden="true"
+          className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-brand-cocoa text-[12px] text-white ring-2 ring-white"
+        >
+          {busy ? <Spinner /> : "📷"}
+        </span>
+      </button>
+      <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+    </>
+  );
+}
+
 function LocalTab({
   business,
   onSaved,
@@ -877,6 +935,10 @@ function LocalTab({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+  // Si la foto se cambió desde el encabezado, este formulario no la pisa al guardar
+  useEffect(() => {
+    setForm((f) => ({ ...f, image: business.image }));
+  }, [business.image]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
