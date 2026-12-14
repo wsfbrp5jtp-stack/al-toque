@@ -415,7 +415,7 @@ function StoreRow({ restaurant, matches }: { restaurant: Restaurant; matches: st
       href={`/local?id=${encodeURIComponent(restaurant.id)}`}
       className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-card transition active:scale-[0.99]"
     >
-      <span className={`relative flex h-[60px] w-[60px] shrink-0 items-center justify-center overflow-hidden rounded-xl ${s.bg}`}>
+      <span className={`relative flex h-[60px] w-[60px] shrink-0 items-center justify-center overflow-hidden rounded-xl ${restaurant.image ? "bg-white" : s.bg}`}>
         {restaurant.image ? (
           <SmartImage
             src={restaurant.image}
