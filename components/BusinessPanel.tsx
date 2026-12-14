@@ -86,6 +86,7 @@ function Workspace({
 
       <StatusBanner business={business} />
       <OpenSwitch business={business} onSaved={setBusiness} notify={setToast} />
+      <HoursCard business={business} onSaved={setBusiness} notify={setToast} />
       {tab !== "pedidos" && <NewOrderBanner state={orders} onOpen={() => setTab("pedidos")} />}
 
       {/* Pestañas */}
@@ -132,6 +133,130 @@ function Workspace({
 }
 
 /* ----------------------------- ABIERTO / CERRADO ----------------------------- */
+
+const DAY_OPTIONS = ["Lun a Dom", "Lun a Sáb", "Lun a Vie", "Mar a Dom", "Sáb y Dom"];
+const ETA_OPTIONS = ["10-20 min", "20-30 min", "30-40 min", "40-60 min"];
+
+/** Horario y entrega estimada: lo que el cliente ve en la página del local. Se guarda al instante. */
+function HoursCard({
+  business,
+  onSaved,
+  notify,
+}: {
+  business: BusinessRow;
+  onSaved: (b: BusinessRow) => void;
+  notify: (m: string) => void;
+}) {
+  const initialDays = DAY_OPTIONS.find((d) => business.schedule?.startsWith(d)) ?? "Lun a Dom";
+  const [open, setOpen] = useState(false);
+  const [days, setDays] = useState(initialDays);
+  const [from, setFrom] = useState(business.open_hour || "12:00");
+  const [to, setTo] = useState(business.close_hour || "22:00");
+  const [eta, setEta] = useState(business.delivery_time || "30-40 min");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function start() {
+    setDays(DAY_OPTIONS.find((d) => business.schedule?.startsWith(d)) ?? "Lun a Dom");
+    setFrom(business.open_hour || "12:00");
+    setTo(business.close_hour || "22:00");
+    setEta(business.delivery_time || "30-40 min");
+    setError(null);
+    setOpen(true);
+  }
+
+  async function save() {
+    const cleanEta = eta.replace(/\s+/g, " ").trim().slice(0, 20);
+    if (!/^\d{1,2}:\d{2}$/.test(from) || !/^\d{1,2}:\d{2}$/.test(to)) return setError("Elige la hora de apertura y de cierre.");
+    if (cleanEta.length < 3) return setError("Escribe el tiempo de entrega. Ej: 20-30 min");
+    const schedule = `${days} · ${from} – ${to}`;
+    setBusy(true);
+    setError(null);
+    try {
+      const rows = await db<BusinessRow[]>(`businesses?id=eq.${encodeURIComponent(business.id)}`, {
+        method: "PATCH",
+        body: { schedule, open_hour: from, close_hour: to, delivery_time: cleanEta },
+        returnRows: true,
+      });
+      if (!rows[0]) throw new Error("No tienes permiso para cambiar este local.");
+      onSaved({ ...business, schedule, open_hour: from, close_hour: to, delivery_time: cleanEta });
+      setOpen(false);
+      notify("✅ Horario y entrega actualizados. Los clientes ya lo ven así.");
+    } catch (err) {
+      setError(friendlyError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const chip = (on: boolean) =>
+    `min-h-11 rounded-full border-2 px-3 text-sm font-bold ${on ? "border-brand-cocoa bg-brand-cocoa text-white" : "border-brand-sand bg-white text-[#1D1D1F]"}`;
+
+  if (!open) {
+    return (
+      <div className="mb-4 flex items-center gap-3 rounded-2xl bg-white p-3 text-[#1D1D1F] shadow-card">
+        <div className="min-w-0 flex-1 text-sm">
+          <p className="truncate">
+            🕒 <b>{business.schedule || "Sin horario"}</b>
+          </p>
+          <p className="mt-0.5 truncate">
+            🛵 Entrega estimada: <b>{business.delivery_time || "—"}</b>
+          </p>
+        </div>
+        <button type="button" onClick={start} className="h-10 shrink-0 rounded-full bg-brand-sand px-4 text-sm font-bold text-brand-cocoa active:scale-95">
+          Editar
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mb-4 space-y-4 rounded-2xl bg-white p-4 text-[#1D1D1F] shadow-card">
+      <p className="font-display text-lg font-extrabold">Horario y entrega estimada</p>
+      <div>
+        <p className="mb-2 text-sm font-semibold">¿Qué días atiendes?</p>
+        <div className="flex flex-wrap gap-2">
+          {DAY_OPTIONS.map((d) => (
+            <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)} className={chip(days === d)}>
+              {d}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Abre a las">
+          <TextInput type="time" value={from} onChange={(e) => setFrom(e.target.value)} />
+        </Field>
+        <Field label="Cierra a las">
+          <TextInput type="time" value={to} onChange={(e) => setTo(e.target.value)} />
+        </Field>
+      </div>
+      <div>
+        <p className="mb-2 text-sm font-semibold">Entrega estimada</p>
+        <div className="flex flex-wrap gap-2">
+          {ETA_OPTIONS.map((o) => (
+            <button key={o} type="button" aria-pressed={eta === o} onClick={() => setEta(o)} className={chip(eta === o)}>
+              {o}
+            </button>
+          ))}
+        </div>
+        <TextInput className="mt-2" value={eta} onChange={(e) => setEta(e.target.value)} placeholder="O escribe otro: 15-25 min" aria-label="Entrega estimada" />
+      </div>
+      <p className="rounded-xl bg-brand-sand/60 p-3 text-sm">
+        Así lo verán: <b>{days} · {from} – {to}</b> · Entrega <b>{eta}</b>
+      </p>
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="flex gap-2">
+        <SecondaryButton type="button" onClick={() => setOpen(false)} className="flex-1">
+          Cancelar
+        </SecondaryButton>
+        <PrimaryButton type="button" onClick={save} loading={busy} className="flex-1">
+          Guardar
+        </PrimaryButton>
+      </div>
+    </div>
+  );
+}
 
 function OpenSwitch({
   business,
@@ -926,11 +1051,7 @@ function LocalTab({
     name: business.name,
     description: business.description,
     image: business.image,
-    schedule: business.schedule,
-    open_hour: business.open_hour,
-    close_hour: business.close_hour,
     phone: business.phone,
-    delivery_time: business.delivery_time || "",
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -952,7 +1073,6 @@ function LocalTab({
           ...form,
           name: form.name.trim(),
           description: form.description.trim(),
-          delivery_time: form.delivery_time.trim(),
         },
         returnRows: true,
       });
@@ -989,20 +1109,6 @@ function LocalTab({
         </Field>
         <Field label="Descripción corta" hint={`Ej: ${kindInfo(form.kind).about}`}>
           <TextArea value={form.description} onChange={(e) => set("description")(e.target.value)} />
-        </Field>
-        <Field label="Horario (texto que ven los clientes)">
-          <TextInput value={form.schedule} onChange={(e) => set("schedule")(e.target.value)} placeholder="Lun a Dom · 12:00 – 22:00" />
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Abre a las">
-            <TextInput type="time" value={form.open_hour} onChange={(e) => set("open_hour")(e.target.value)} />
-          </Field>
-          <Field label="Cierra a las">
-            <TextInput type="time" value={form.close_hour} onChange={(e) => set("close_hour")(e.target.value)} />
-          </Field>
-        </div>
-        <Field label="Tiempo de entrega aproximado (lo ven los clientes)" hint="Ej: 20-30 min. El tiempo exacto de cada pedido lo eliges al aceptarlo.">
-          <TextInput value={form.delivery_time} onChange={(e) => set("delivery_time")(e.target.value.slice(0, 20))} placeholder="20-30 min" />
         </Field>
         <Field label="Celular del negocio">
           <TextInput value={form.phone} onChange={(e) => set("phone")(e.target.value)} type="tel" inputMode="tel" />
