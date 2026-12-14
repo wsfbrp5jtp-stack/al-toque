@@ -445,15 +445,18 @@ export const ADS_CONFIG = {
 export const CITY_CENTER = { lat: -4.32606, lng: -79.55596 };
 /** Hasta esta distancia del Parque Central el envío cuesta lo mínimo. */
 export const NEAR_RADIUS_M = 650;
-/** Más allá de esta distancia ya no se cubre (fuera de la zona urbana). */
+/** Más allá de esta distancia es carrera fuera de la zona urbana. */
 export const MAX_RADIUS_M = 2200;
 export const FEE_NEAR = 1.25;
 export const FEE_FAR = 1.5;
+/** Carreras que salen de la zona urbana de Cariamanga. */
+export const FEE_OUT = 2;
 
 /**
  * Barrios de Cariamanga con su tarifa.
  * $1.25 → centro y barrios a menos de ~650 m del Parque Central.
  * $1.50 → resto de la zona urbana.
+ * $2.00 → carreras fuera de la zona urbana.
  */
 export const DELIVERY_ZONES: DeliveryZone[] = [
   // $1.25 · Centro
@@ -479,6 +482,8 @@ export const DELIVERY_ZONES: DeliveryZone[] = [
   { id: "alcaparrozas", name: "Alcaparrozas", fee: FEE_FAR, lat: -4.33589, lng: -79.56442 },
   { id: "sector-norte", name: "Sector norte (vía a Amaluza)", fee: FEE_FAR, lat: -4.3195, lng: -79.5525 },
   { id: "otro", name: "Otro barrio de Cariamanga", fee: FEE_FAR },
+  // $2.00 · Fuera de la zona urbana
+  { id: "fuera-zona", name: "Fuera de la zona urbana (carrera)", fee: FEE_OUT },
 ];
 
 /** Distancia en metros entre dos puntos. */
@@ -491,10 +496,10 @@ export function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-/** Tarifa según la ubicación del cliente (GPS). null = fuera de la zona de entrega. */
-export function feeForLocation(p: { lat: number; lng: number }): { fee: number; meters: number; nearestZoneId: string } | null {
+/** Tarifa según la ubicación del cliente (GPS). Fuera de la zona urbana cobra FEE_OUT. */
+export function feeForLocation(p: { lat: number; lng: number }): { fee: number; meters: number; nearestZoneId: string; outside: boolean } {
   const meters = distanceM(CITY_CENTER, p);
-  if (meters > MAX_RADIUS_M) return null;
+  if (meters > MAX_RADIUS_M) return { fee: FEE_OUT, meters, nearestZoneId: "fuera-zona", outside: true };
   let nearest = DELIVERY_ZONES[0];
   let best = Infinity;
   for (const z of DELIVERY_ZONES) {
@@ -505,7 +510,7 @@ export function feeForLocation(p: { lat: number; lng: number }): { fee: number; 
       nearest = z;
     }
   }
-  return { fee: meters <= NEAR_RADIUS_M ? FEE_NEAR : FEE_FAR, meters, nearestZoneId: nearest.id };
+  return { fee: meters <= NEAR_RADIUS_M ? FEE_NEAR : FEE_FAR, meters, nearestZoneId: nearest.id, outside: false };
 }
 
 
