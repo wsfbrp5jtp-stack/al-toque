@@ -138,11 +138,11 @@ export default function RestaurantView({ restaurant }: { restaurant: Restaurant 
                 const minPrice = prices.length ? Math.min(...prices) : dish.price;
                 const inCart = ex.needsChoice ? countOfDish(restaurant.id, dish.id) : qty;
                 return (
-                  <li key={dish.id} className="flex gap-3 rounded-2xl bg-white p-3 shadow-card">
+                  <li key={dish.id} className={`flex gap-3 rounded-2xl bg-white p-3 shadow-card ${dish.soldOut ? "opacity-60" : ""}`}>
                     <SmartImage
                       src={dish.image}
                       alt={`Foto de ${dish.name}`}
-                      className="h-24 w-24 shrink-0 rounded-xl"
+                      className={`h-24 w-24 shrink-0 rounded-xl ${dish.soldOut ? "grayscale" : ""}`}
                     />
                     <div className="flex min-w-0 flex-1 flex-col">
                       <h3 className="font-semibold leading-tight">{dish.name}</h3>
@@ -168,6 +168,8 @@ export default function RestaurantView({ restaurant }: { restaurant: Restaurant 
                         </span>
                         {closed ? (
                           <span className="rounded-full bg-zinc-200 px-4 py-2 text-sm font-bold text-zinc-600">Cerrado</span>
+                        ) : dish.soldOut ? (
+                          <span className="rounded-full bg-red-100 px-4 py-2 text-sm font-bold text-red-700">Agotado</span>
                         ) : ex.needsChoice ? (
                           <button
                             type="button"
