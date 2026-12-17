@@ -41,6 +41,8 @@ export interface DishRow {
   category: string;
   image: string;
   available: boolean;
+  /** Se muestra con la etiqueta "Agotado" y no se puede pedir. */
+  sold_out?: boolean;
   sort: number;
   /** Tallas, tamaños, contenido… según el tipo de negocio. */
   extra?: DishExtra | null;
@@ -67,6 +69,7 @@ export function toRestaurant(b: BusinessRow): Restaurant {
       category: d.category,
       image: d.image,
       extra: d.extra ?? {},
+      soldOut: Boolean(d.sold_out),
     }));
   return {
     id: b.id,
