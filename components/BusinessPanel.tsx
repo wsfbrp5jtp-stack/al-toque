@@ -475,6 +475,19 @@ function DishRowItem({
     }
   }
 
+  async function toggleSoldOut() {
+    setBusy(true);
+    try {
+      await db(`dishes?id=eq.${dish.id}`, { method: "PATCH", body: { sold_out: !dish.sold_out } });
+      notify(dish.sold_out ? `${cap(kind.item)} disponible otra vez` : `${cap(kind.item)} marcado como agotado`);
+      await reload();
+    } catch (e) {
+      notify(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove() {
     setBusy(true);
     try {
@@ -494,8 +507,11 @@ function DishRowItem({
         <div className="min-w-0 flex-1">
           <p className="font-semibold leading-tight">{dish.name}</p>
           <p className="text-xs text-brand-ink/60">
-            {dish.category} · {dish.available ? "Disponible" : "Oculto"}
+            {dish.category} · {!dish.available ? "Oculto" : dish.sold_out ? "Agotado" : "Disponible"}
           </p>
+          {dish.sold_out && dish.available && (
+            <span className="mt-1 inline-block rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">Agotado · los clientes no pueden pedirlo</span>
+          )}
           <div className="mt-2 flex items-center gap-2">
             <label className="flex h-10 items-center rounded-xl border-2 border-brand-sand bg-white pl-2">
               <span className="text-brand-ink/60">$</span>
@@ -524,6 +540,16 @@ function DishRowItem({
         <SecondaryButton type="button" onClick={onEdit}>
           Editar
         </SecondaryButton>
+        <button
+          type="button"
+          onClick={toggleSoldOut}
+          disabled={busy}
+          className={`h-11 rounded-full px-4 text-sm font-bold disabled:opacity-60 ${
+            dish.sold_out ? "bg-emerald-600 text-white" : "border-2 border-red-200 bg-white text-red-700"
+          }`}
+        >
+          {dish.sold_out ? "✅ Ya hay" : "Agotado"}
+        </button>
         <SecondaryButton type="button" onClick={toggle} disabled={busy}>
           {dish.available ? "Ocultar" : "Mostrar"}
         </SecondaryButton>
