@@ -269,6 +269,8 @@ export interface Dish {
   category: Category;
   image: string; // ruta en /public o "" para el recuadro de reemplazo
   extra?: DishExtra; // tallas, tamaños, contenido… según el tipo de negocio
+  /** El local lo marcó como agotado: se ve, pero no se puede pedir. */
+  soldOut?: boolean;
 }
 
 /** "auto" = según el horario · "abierto" / "cerrado" = lo puso el negocio a mano */
